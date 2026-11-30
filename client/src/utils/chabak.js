@@ -1,4 +1,38 @@
 // 차박 판정 화면에서 같이 쓰는 값 (판정 색·문구, 거리 표시)
+// 차박 화면(앱 MobileChabakView · MobileChabakMap, 웹 WebCarPanel · WebChabakDetailPanel)의 안내 문구와 기준 숫자는 이 파일 한 곳에서 고친다
+
+// ---- 안내 문구 ----
+export const CHABAK_MSG = {
+  noGeolocation: '이 브라우저는 위치 찾기를 지원하지 않아요.',
+  noLocationPermission: '위치 권한이 없어 내 위치를 찾지 못했어요.',
+  verdictFailed: '판정을 불러오지 못했어요.',
+  needDates: '체크인·체크아웃 날짜를 골라 주세요.',
+  pastDate: '지난 날짜는 고를 수 없습니다.',
+  checkoutAfterCheckin: '체크아웃은 체크인 다음 날부터 고를 수 있습니다.',
+}
+// 판정 범위 (지금 인제군뿐 — 읍·면은 데이터에 없음). 내 캠핑에 등록할 때 장소 이름으로 쓴다
+export const CHABAK_PLACE = '강원 인제군'
+// 지번 이름을 못 만들 때 쓰는 이름
+export const CHABAK_DEFAULT_NAME = '차박지'
+// 자리 종류 이름 (웹 차박지 상세)
+export const KIND_LABEL = { camp: '등록 야영장', open: '차박 후보지', point: '지도에서 찍은 자리' }
+
+// ---- 안전점수 등급 기준 (서버 CampService.gradeOf 와 같은 값: 안전 70↑ · 주의 40↑ · 그 아래 위험) ----
+export const GRADE_MIN = { safe: 70, caution: 40 }
+// 웹 차박 화면의 등급 이름 (웹 탐색과 같은 말: 안심 · 보통 · 유의)
+export const WEB_GRADE_LABEL = { safe: '안심', caution: '보통', danger: '유의', unknown: '점수 없음' }
+
+// ---- 지도 ----
+export const INJE_ZOOM = 10 // 인제군 전체가 보이는 카카오 지도 확대 단계
+// 내 위치 받기: 정확하게 · 8초까지 기다림 · 1분 안에 받은 위치는 다시 씀
+export const GEO_OPTIONS = { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
+
+// ---- 차로 걸리는 시간 어림 (서버 ChabakService 의 ROAD_DETOUR · CAR_KMH · MIN_DRIVE_MIN 과 같은 값) ----
+export const ROAD_DETOUR = 1.4 // 직선거리 → 실제 길 (굽은 길 보정)
+export const CAR_KMH = 45 // 평균 차 속도 (시속 km)
+export const MIN_DRIVE_MIN = 1 // 아무리 가까워도 1분
+const MIN_PER_HOUR = 60
+const M_PER_KM = 1000
 // 판정 4단계는 서버 GET /api/chabak/verdict 의 verdict 값 그대로 (server/CLAUDE.md)
 // 색은 styles/tokens.css 의 --color-verdict-* 변수 (화면은 var(), 카카오 지도는 verdictColor() 로 읽음)
 export const VERDICT = {
@@ -35,8 +69,8 @@ export const LAYER_CHIPS = [
 // min 이 있으면 점수가 그 이상인 곳만 (점수가 없는 곳은 '전체'에서만 보임)
 export const SAFETY_FILTERS = [
   { key: 'all', label: '전체', min: null, colorVar: null },
-  { key: 'caution', label: '위험 제외', min: 40, colorVar: '--color-caution' }, // 주의 + 안전 (점수 40 이상). 점 색 = 주의 주황
-  { key: 'safe', label: '안전만', min: 70, colorVar: '--color-green' }, // 점 색 = 안전 초록 (캠핑장 등급 배지와 같은 색)
+  { key: 'caution', label: '위험 제외', min: GRADE_MIN.caution, colorVar: '--color-caution' }, // 주의 + 안전. 점 색 = 주의 주황
+  { key: 'safe', label: '안전만', min: GRADE_MIN.safe, colorVar: '--color-green' }, // 점 색 = 안전 초록 (캠핑장 등급 배지와 같은 색)
 ]
 
 // 안전점수 (캠핑장 안전점수와 같은 등급·이름) — 서버 GET /api/chabak/score
@@ -59,15 +93,15 @@ export const DEMO_POINTS = [
   { label: '제한 없음 · 국유 공터', lat: 38.078121, lng: 128.324378 },
 ]
 
-// 차로 걸리는 시간(분) 어림: 직선거리 × 1.4(굽은 길) ÷ 시속 45km, 최소 1분
+// 차로 걸리는 시간(분) 어림: 직선거리 × ROAD_DETOUR ÷ 시속 CAR_KMH, 최소 MIN_DRIVE_MIN 분
 // 서버 ChabakService.driveMin · merge_to_public.sql 의 pg_temp.drive_min 과 같은 식 (실제 길찾기 시간 아님)
 export function driveMinOf(km) {
   if (km == null) return null
-  return Math.max(1, Math.ceil(((km * 1.4) / 45) * 60))
+  return Math.max(MIN_DRIVE_MIN, Math.ceil(((km * ROAD_DETOUR) / CAR_KMH) * MIN_PER_HOUR))
 }
 
 // 850 → "850m", 10360 → "10.4km"
 export function distanceText(m) {
   if (m == null) return ''
-  return m < 1000 ? `${Math.round(m)}m` : `${(m / 1000).toFixed(1)}km`
+  return m < M_PER_KM ? `${Math.round(m)}m` : `${(m / M_PER_KM).toFixed(1)}km`
 }

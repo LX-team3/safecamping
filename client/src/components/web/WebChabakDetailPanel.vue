@@ -18,7 +18,9 @@ import { nightsBetween, todayIso } from '@/utils/date'
 import { api } from '@/utils/api'
 import { loadKakaoMap } from '@/utils/kakaoMap'
 import { FACILITY_LABEL, directionsUrl } from '@/utils/place'
-import { VERDICT, distanceText, driveMinOf, verdictColor } from '@/utils/chabak'
+import {
+  CHABAK_MSG, CHABAK_PLACE, KIND_LABEL, VERDICT, WEB_GRADE_LABEL as GRADE_LABEL, distanceText, driveMinOf, verdictColor,
+} from '@/utils/chabak'
 
 const props = defineProps({
   // 고른 자리 { kind: open·camp·point(지도에서 찍은 곳), name, area, lat, lng, imageUrl?, campId? (등록 야영장이면 camp.id) }
@@ -27,7 +29,6 @@ const props = defineProps({
 // score: 안전점수를 받으면 부모에 알린다 → 지도에서 찍은 자리 핀에도 같은 점수가 보이게
 const emit = defineEmits(['back', 'parcel', 'pick', 'score'])
 
-const GRADE_LABEL = { safe: '안심', caution: '보통', danger: '유의', unknown: '점수 없음' }
 const TIER_BY_GRADE = { safe: 'safe', caution: 'mid', danger: 'warn' }
 
 const verdict = ref(null) // ChabakVerdictResponse
@@ -55,7 +56,7 @@ async function load() {
     verdict.value = v.value
     if (v.value.parcel) emit('parcel', { geometry: v.value.parcel, color: verdictColor(v.value.verdict) })
   } else {
-    error.value = v.reason?.message || '판정을 불러오지 못했어요.'
+    error.value = v.reason?.message || CHABAK_MSG.verdictFailed
   }
   if (s.status === 'fulfilled') {
     score.value = s.value
@@ -69,8 +70,7 @@ onBeforeUnmount(() => emit('parcel', null)) // 패널을 닫으면 지도의 필
 const v = computed(() => verdict.value?.verdict)
 const verdictInfo = computed(() => VERDICT[v.value] || null)
 const tier = computed(() => TIER_BY_GRADE[score.value?.grade] || 'none')
-const KIND_LABEL = { camp: '등록 야영장', open: '차박 후보지', point: '지도에서 찍은 자리' }
-const kindLabel = computed(() => KIND_LABEL[props.spot.kind] || '차박 후보지')
+const kindLabel = computed(() => KIND_LABEL[props.spot.kind] || KIND_LABEL.open)
 const subLine = computed(() => [kindLabel.value, props.spot.area, verdict.value?.jibun && `지번 ${verdict.value.jibun}`].filter(Boolean).join(' · '))
 // 땅 정보 줄 (값이 있는 것만)
 const landRows = computed(() => {
@@ -135,9 +135,9 @@ function openPlan() {
 }
 // 서버와 같은 규칙을 먼저 화면에서 확인한다 (서버도 한 번 더 검사)
 async function savePlan() {
-  if (!checkIn.value || !checkOut.value) return (planError.value = '체크인·체크아웃 날짜를 골라 주세요.')
-  if (checkIn.value < todayIso()) return (planError.value = '지난 날짜는 고를 수 없습니다.')
-  if (nightsBetween(checkIn.value, checkOut.value) < 1) return (planError.value = '체크아웃은 체크인 다음 날부터 고를 수 있습니다.')
+  if (!checkIn.value || !checkOut.value) return (planError.value = CHABAK_MSG.needDates)
+  if (checkIn.value < todayIso()) return (planError.value = CHABAK_MSG.pastDate)
+  if (nightsBetween(checkIn.value, checkOut.value) < 1) return (planError.value = CHABAK_MSG.checkoutAfterCheckin)
   planError.value = ''
   saving.value = true
   const isCamp = props.spot.kind === 'camp' && props.spot.campId != null
@@ -147,7 +147,7 @@ async function savePlan() {
       lat: isCamp ? null : props.spot.lat, // 캠핑장이 아닌 자리는 위치로 저장 (서버가 소수 6자리로 맞춤)
       lng: isCamp ? null : props.spot.lng,
       campName: planName.value,
-      place: props.spot.area || '강원 인제군',
+      place: props.spot.area || CHABAK_PLACE,
       checkIn: checkIn.value, checkOut: checkOut.value, memo: memo.value.trim(),
     })
     planStep.value = 'done'

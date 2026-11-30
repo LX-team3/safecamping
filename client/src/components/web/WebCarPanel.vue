@@ -7,7 +7,7 @@
 //  - 갈 수 있는 곳(점): 차박 후보지 · 등록 야영장 — 목록과 지도 핀에 같이 적용
 //  - 피해야 할 곳(면): 불가 구역 · 주의 구역 — 지도에 반투명 면으로 칠함 (처음엔 꺼 둠: 켜면 지도가 덮여서)
 //  - 안전점수: 전체 · 위험 제외(40↑) · 안전만(70↑) — 점에만 적용
-import { LAYER_CHIPS, SAFETY_FILTERS, VERDICT } from '@/utils/chabak'
+import { LAYER_CHIPS, SAFETY_FILTERS, VERDICT, WEB_GRADE_LABEL as GRADE_LABEL } from '@/utils/chabak'
 
 const props = defineProps({
   camps: { type: Array, default: () => [] }, // [{ id, kind: open·camp, name, safetyScore, grade, tier, area, erDriveMin }]
@@ -17,7 +17,6 @@ const props = defineProps({
   zoneLoading: { type: Boolean, default: false }, // 구역을 처음 받는 중 (무거운 계산이라 몇 초 걸릴 수 있음)
 })
 const emit = defineEmits(['back', 'pick', 'toggle-layer', 'safety'])
-const GRADE_LABEL = { safe: '안심', caution: '보통', danger: '유의' }
 // 빈 카드의 "필터 넓히기": 갈 수 있는 곳(후보지 · 야영장)을 다 켜고 안전점수를 전체로 (피해야 할 곳은 그대로)
 function widen() {
   LAYER_CHIPS.filter((c) => c.section === 'go' && !props.layerOn[c.type]).forEach((c) => emit('toggle-layer', c.type))
