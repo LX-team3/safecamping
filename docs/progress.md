@@ -88,6 +88,15 @@
 - 겪은 문제: 401 `invalid x-api-key` → 콘솔에서 새 키로 해결. 키를 `application.properties`에 직접 넣었던 것은 커밋 전에 되돌림
 - 확인 못 함: Opus 5.5로 호출, 키가 없을 때 서버가 켜지는지
 - 정리 문서: `docs/ai-brief-spring-ai.md`
+## 2026-11-27 차박 코드 리팩토링: 문구 · 매직넘버 상수로 모으기 (브랜치 `bgh-chabak-refactor`, 동작 변경 없음)
+- 피드백: "차박 부분 메시지 모아서 변수 처리, 매직넘버 정리"
+- 서버 `ChabakService`: 오류 문구 4개 → `MSG_*` 상수, 레이어 종류 → `LAYER_*`, 차 시간 어림 `1.4 · 45 · 60 · 1000` → `ROAD_DETOUR · CAR_KMH · …`, 위·경도 범위 · ×100 → 이름 붙은 상수
+- 서버 `ChabakMapper`: SQL 안 숫자(지구 반지름 6371000, 위도 1도 111.32km, 시설 3곳, 단순화 20m, 후보지 1000곳, 좌표계 4326, 면 3, 소수 6자리) → 인터페이스 상수, SQL 에서는 `${@com.campin.chabak.ChabakMapper@이름}` 으로 읽음 (고정 상수만 넣어 안전)
+- 새 테스트 `ChabakMapperSqlTest`: DB 없이 MyBatis 로 SQL 을 만들어 숫자가 원래 값 그대로 들어가는지 확인 (4개)
+- 화면 `utils/chabak.js`: 안내 문구 `CHABAK_MSG`, 장소 `CHABAK_PLACE`, 등급 기준 `GRADE_MIN`(70 · 40, 서버와 같은 값), 웹 등급 이름 `WEB_GRADE_LABEL`(WebCarPanel · WebChabakDetailPanel 중복 제거), 자리 종류 `KIND_LABEL`, 지도 `INJE_ZOOM` · `GEO_OPTIONS`, 차 시간 `ROAD_DETOUR · CAR_KMH · MIN_DRIVE_MIN`
+- `MobileChabakView`: 시트 높이 숫자(28 · 0.6 · 0.55 · 700) 이름 붙임 / `MobileChabakMap`: 아이콘 크기 · 지도 맞춤 여백 · 겹침 순서(zIndex) 이름 붙임
+- 확인: 서버 `mvnw test` 226개 통과(새 4개 포함), `npm run build` 통과
+- 확인 못 함: 실제 DB 에서 바뀐 SQL 실행(테스트로 만든 SQL 이 원래와 같은 숫자인지만 확인), 화면 동작
 
 ## 2026-11-27 웹 1분 진단에 뒤로 버튼 (전체 화면 F11 시연용)
 - 앱 내 캠핑 브리핑 강조: 제목을 주황(--color-caution) 띠 + 흰 글씨 + 종 아이콘, 테두리 주황 (내용은 흰 바탕)

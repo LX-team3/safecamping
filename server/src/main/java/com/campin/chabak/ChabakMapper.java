@@ -11,6 +11,19 @@ import org.apache.ibatis.annotations.Select;
 @Mapper  // MyBatis: 이 인터페이스의 구현체를 자동으로 만들어 스프링 빈으로 등록한다
 public interface ChabakMapper {
 
+    // ---- SQL 에 들어가는 숫자 (인터페이스 상수 = public static final) ----
+    // SQL 안에서는 ${@com.campin.chabak.ChabakMapper@이름} 으로 읽는다 (MyBatis 가 SQL 을 만들 때 값으로 바꿔 넣음)
+    //   ${} 는 값을 그대로 끼워 넣는 방식이라 사용자 입력에는 쓰면 안 된다 — 여기서는 고정 상수만 넣으므로 안전
+    //   확인: ChabakMapperSqlTest 가 DB 없이 SQL 을 만들어 숫자가 제대로 들어갔는지 본다
+    int EARTH_RADIUS_M = 6371000;      // 지구 반지름(m) — 하버사인 직선거리 (merge 의 pg_temp.dist_m 과 같은 값)
+    double KM_PER_DEGREE = 111.32;     // 위도 1도 ≈ 111.32km — 가까운 시설 거리 어림 (NearbyMapper 와 같은 값)
+    int NEAREST_PER_TYPE = 3;          // 찍은 지점에서 종류별로 보여 줄 가까운 시설 수
+    int SIMPLIFY_M = 20;               // 구역 경계 단순화 단위(m) — 합치는 계산을 가볍게
+    int OPEN_SPOT_LIMIT = 1000;        // 차박 후보지 최대 개수 (지도가 느려지지 않게)
+    int SRID_WGS84 = 4326;             // 화면 좌표계 (위도 · 경도)
+    int POLYGON_TYPE = 3;              // ST_CollectionExtract 의 "면만 남기기"
+    int GEOJSON_DIGITS = 6;            // GeoJSON 좌표 소수 자리 (약 0.1m)
+
     // 찍은 지점의 판정 결과 JSON 문자열. 인제군 밖(20m 안에 필지 없음)이면 null
     @Select("SELECT chabak.fn_verdict_json(#{lat}, #{lng})::text")
     String findVerdict(@Param("lat") double lat, @Param("lng") double lng);
@@ -35,7 +48,7 @@ public interface ChabakMapper {
             ),
             nearest AS (
                 SELECT w.facility_type AS type, w.weight, w.full_dist_m, w.zero_dist_m,
-                       min(2 * 6371000 * asin(sqrt(
+                       min(2 * ${@com.campin.chabak.ChabakMapper@EARTH_RADIUS_M} * asin(sqrt(
                              power(sin(radians(s.lat - #{lat}) / 2), 2)
                            + cos(radians(#{lat})) * cos(radians(s.lat)) * power(sin(radians(s.lng - #{lng}) / 2), 2)))) AS d
                   FROM w JOIN src s ON s.type = w.facility_type
@@ -60,19 +73,19 @@ public interface ChabakMapper {
             """)
     List<ChabakLayerRow> findCampsByName(@Param("names") List<String> names);
 
-    // 찍은 지점에서 종류별로 가까운 안전 시설 3곳씩 (차박 지도의 "지도에 보일 것" 레이어)
+    // 찍은 지점에서 종류별로 가까운 안전 시설 NEAREST_PER_TYPE 곳씩 (차박 지도의 "지도에 보일 것" 레이어)
     // 거리는 위도·경도 차이로 어림한다 (경도 1도는 위도가 높을수록 짧아져 cos 를 곱함, 1도 ≈ 111.32km) — NearbyMapper 와 같은 방식
     @Select("""
             SELECT id, type, name, lat, lng, distance_km AS distanceKm, dummy
               FROM (SELECT f.id, f.type, f.name, f.lat, f.lng, f.is_dummy AS dummy,
-                           round((111.32 * sqrt(power(f.lat::float8 - #{lat}, 2)
+                           round((${@com.campin.chabak.ChabakMapper@KM_PER_DEGREE} * sqrt(power(f.lat::float8 - #{lat}, 2)
                                   + power((f.lng::float8 - #{lng}) * cos(radians(#{lat})), 2)))::numeric, 1) AS distance_km,
                            row_number() OVER (PARTITION BY f.type
                                 ORDER BY power(f.lat::float8 - #{lat}, 2)
                                        + power((f.lng::float8 - #{lng}) * cos(radians(#{lat})), 2)) AS rn
                       FROM facility f
                      WHERE f.type IN ('er', 'fire', 'police', 'store', 'pharmacy')) x
-             WHERE rn <= 3
+             WHERE rn <= ${@com.campin.chabak.ChabakMapper@NEAREST_PER_TYPE}
              ORDER BY distance_km
             """)
     List<ChabakFacility> findFacilities(@Param("lat") double lat, @Param("lng") double lng);
@@ -83,15 +96,16 @@ public interface ChabakMapper {
 
     // 규제 구역은 화면 표시용으로 한 덩어리로 합쳐 보낸다 (판정에는 안 씀 — 판정은 원본 경계로 DB 함수가)
     //  - 국립공원·백두대간·산림보호구역은 같은 땅에 겹쳐 지정된 곳이 많다 → 따로 보내면 반투명 면이 여러 겹 쌓여 어지럽다
-    //  - 경계는 20m 단위로 먼저 단순화한 뒤 합친다 (합치는 계산이 가벼워짐)
-    //  - ST_CollectionExtract(…, 3): 합친 결과에서 면만 남긴다 (선·점 조각 제거)
+    //  - 경계는 SIMPLIFY_M(m) 단위로 먼저 단순화한 뒤 합친다 (합치는 계산이 가벼워짐)
+    //  - ST_CollectionExtract(…, POLYGON_TYPE): 합친 결과에서 면만 남긴다 (선·점 조각 제거)
 
     // 불가 구역 한 덩어리
     @Select("""
             SELECT '불가 구역' AS name,
                    extensions.ST_AsGeoJSON(extensions.ST_Transform(
                        extensions.ST_CollectionExtract(
-                           extensions.ST_Union(extensions.ST_SimplifyPreserveTopology(r.geom, 20)), 3), 4326), 6) AS geojson
+                           extensions.ST_Union(extensions.ST_SimplifyPreserveTopology(r.geom, ${@com.campin.chabak.ChabakMapper@SIMPLIFY_M})), ${@com.campin.chabak.ChabakMapper@POLYGON_TYPE}),
+                       ${@com.campin.chabak.ChabakMapper@SRID_WGS84}), ${@com.campin.chabak.ChabakMapper@GEOJSON_DIGITS}) AS geojson
               FROM chabak.regulation r
              WHERE r.level = '불가'
             """)
@@ -99,29 +113,30 @@ public interface ChabakMapper {
 
     // 주의 구역 한 덩어리. 불가 구역과 겹친 부분은 뺀다 → 한 땅에 한 색만 (불가가 우선)
     @Select("""
-            WITH c AS (SELECT extensions.ST_Union(extensions.ST_SimplifyPreserveTopology(geom, 20)) AS g
+            WITH c AS (SELECT extensions.ST_Union(extensions.ST_SimplifyPreserveTopology(geom, ${@com.campin.chabak.ChabakMapper@SIMPLIFY_M})) AS g
                          FROM chabak.regulation WHERE level = '주의'),
-                 n AS (SELECT extensions.ST_Union(extensions.ST_SimplifyPreserveTopology(geom, 20)) AS g
+                 n AS (SELECT extensions.ST_Union(extensions.ST_SimplifyPreserveTopology(geom, ${@com.campin.chabak.ChabakMapper@SIMPLIFY_M})) AS g
                          FROM chabak.regulation WHERE level = '불가')
             SELECT '주의 구역' AS name,
                    extensions.ST_AsGeoJSON(extensions.ST_Transform(
                        extensions.ST_CollectionExtract(
-                           COALESCE(extensions.ST_Difference(c.g, n.g), c.g), 3), 4326), 6) AS geojson
+                           COALESCE(extensions.ST_Difference(c.g, n.g), c.g), ${@com.campin.chabak.ChabakMapper@POLYGON_TYPE}),
+                       ${@com.campin.chabak.ChabakMapper@SRID_WGS84}), ${@com.campin.chabak.ChabakMapper@GEOJSON_DIGITS}) AS geojson
               FROM c, n
             """)
     ChabakLayerRow findCautionZone();
 
     // 차박 후보지: 미리 계산해 둔 '제한 없음' 자리 (chabak.open_spot, 국공유 공터 · 차 댈 공간 반지름 5m 이상)
-    // 혹시 너무 많아도 지도가 느려지지 않게 넓은 자리부터 1000곳까지
+    // 혹시 너무 많아도 지도가 느려지지 않게 넓은 자리부터 OPEN_SPOT_LIMIT 곳까지
     // 이름: 지번 끝의 지목 한 글자 "잡"을 "잡종지"로 풀어 쓴다 (후보지는 전부 잡종지 — 05_move_to_chabak_schema.sql 조건)
     @Select("""
             SELECT regexp_replace(o.jibun, '[[:space:]]*잡$', '') || ' 잡종지' AS name,
                    o.owner_nm AS area,
-                   extensions.ST_Y(extensions.ST_Transform(o.geom, 4326)) AS lat,
-                   extensions.ST_X(extensions.ST_Transform(o.geom, 4326)) AS lng
+                   extensions.ST_Y(extensions.ST_Transform(o.geom, ${@com.campin.chabak.ChabakMapper@SRID_WGS84})) AS lat,
+                   extensions.ST_X(extensions.ST_Transform(o.geom, ${@com.campin.chabak.ChabakMapper@SRID_WGS84})) AS lng
               FROM chabak.open_spot o
              ORDER BY o.radius_m DESC
-             LIMIT 1000
+             LIMIT ${@com.campin.chabak.ChabakMapper@OPEN_SPOT_LIMIT}
             """)
     List<ChabakLayerRow> findOpenSpots();
 
