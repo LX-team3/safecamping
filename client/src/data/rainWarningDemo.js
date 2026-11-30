@@ -29,3 +29,20 @@ export const RAIN_DEMOS = {
     stage: 2, // 재난지도 단계: 2 대피
   },
 }
+
+// 재난지도에 처음 들어갈 때 기본으로 보이는 시연용 예시 (발표 2026-12-03 시연용, 2026-11-30)
+// 실황 대신 3시간 60mm(호우주의보 기준, 지도 1 준비) + 특보 칸 "예시 데이터 · 호우주의보"로 시작한다
+// 실제 상황을 보려면 "현상황 보기"를 누르거나, 주소 뒤에 ?demo=live 를 붙여 들어온다
+export const START_DEMO = {
+  category: '호우주의보',
+  area: '강원 인제군',
+  rain3h: 60,
+  lines: [
+    '3시간 60mm 비 예상 — 계곡 · 하천 물이 불어날 수 있어요',
+    '짐을 미리 정리하고, 대피할 높은 곳과 길을 확인해 두세요',
+  ],
+  stage: 1,
+}
+
+// 주소의 ?demo 값 → 보여 줄 예시. 'live' 면 예시 없이 실황
+export const pickDemo = key => key === 'live' ? null : (RAIN_DEMOS[key] || START_DEMO)

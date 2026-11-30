@@ -105,8 +105,8 @@ export function useDisasterLive(state, map) {
     // d: RAIN_DEMOS 의 한 항목. 비 양은 화면이 map.setRain 으로 따로 넣는다 (미리 보기 상태가 됨)
     showDemo(d) {
       demo.value = {
-        title: d.category + ' 발효 (예시)', time: '시연용 예시 · ' + d.area, area: '대상: ' + d.area,
-        body: d.lines.slice(0, 2).join(' ') + ' 실제 특보가 아니에요. 실제 특보는 기상청 날씨누리나 재난문자로 확인하세요.',
+        title: d.category + ' 발효 (예시)', time: '예시 데이터 · ' + d.area, area: '대상: ' + d.area,
+        body: d.lines.slice(0, 2).map(s => s + '.').join(' '),
         src: '', warn: d.category.includes('경보'), calm: false,
       }
     },
