@@ -20,5 +20,6 @@ public class Tour {
     private String eupmyeon;
     private double lat;
     private double lng;
+    private String imageUrl;         // 대표 사진 주소 (raw.spot.image_url, 없으면 null)
     private boolean dummy;
 }

@@ -311,7 +311,8 @@ const openFacility = (f) => router.push(`/web/facilities/${f.id}?camp=${props.ca
           <div class="tours">
             <RouterLink v-for="t in sortedTours" :key="t.id" :to="`/web/tours/${t.id}?camp=${campId}`" class="tour">
               <span class="tphoto" aria-hidden="true">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                <img v-if="t.imageUrl" :src="t.imageUrl" alt="" loading="lazy" />
+                <svg v-else width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                   stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="8.5" cy="10" r="1.5" /><path d="m21 16-5-5-8 8" /></svg>
               </span>
               <span class="tinfo">
@@ -807,6 +808,12 @@ const openFacility = (f) => router.push(`/web/facilities/${f.id}?camp=${props.ca
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden; /* 둥근 모서리 밖으로 사진이 나가지 않게 */
+}
+.tphoto img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover; /* 칸에 꽉 차게, 비율은 유지 */
 }
 .tinfo {
   flex: 1;

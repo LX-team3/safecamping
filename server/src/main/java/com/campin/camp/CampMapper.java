@@ -53,7 +53,7 @@ public interface CampMapper {
     // 캠핑장의 주변 관광지 (정렬은 취향에 따라 서비스에서 한다)
     @Select("""
             SELECT t.id, t.name, t.category, t.nature, t.popularity_rank AS popularityRank,
-                   ct.drive_min AS driveMin, ct.note
+                   t.image_url AS imageUrl, ct.drive_min AS driveMin, ct.note
               FROM camp_tour ct
               JOIN tour t ON t.id = ct.tour_id
              WHERE ct.camp_id = #{campId}

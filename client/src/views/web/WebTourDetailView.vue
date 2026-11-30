@@ -55,7 +55,10 @@ const backTo = computed(() => (tour.value?.from ? `/web/camps/${tour.value.from.
 
     <div v-else class="grid">
       <section class="card">
-        <div class="photo"><span>{{ tour.name }} 대표 사진 (준비 중)</span></div>
+        <div class="photo">
+          <img v-if="tour.imageUrl" :src="tour.imageUrl" :alt="tour.name" />
+          <span v-else>{{ tour.name }} 대표 사진 (준비 중)</span>
+        </div>
         <div class="tags">
           <span class="tag">{{ tour.categoryLabel }}</span>
           <span v-if="tour.popularityRank" class="tag rank">인기 {{ tour.popularityRank }}위</span>
@@ -143,6 +146,12 @@ const backTo = computed(() => (tour.value?.from ? `/web/camps/${tour.value.from.
   align-items: center;
   justify-content: center;
   margin-bottom: 20px;
+  overflow: hidden; /* 둥근 모서리 밖으로 사진이 나가지 않게 */
+}
+.photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover; /* 칸에 꽉 차게, 비율은 유지 */
 }
 .tags {
   display: flex;

@@ -10,7 +10,7 @@ public interface TourMapper {
 
     @Select("""
             SELECT id, name, category_label AS categoryLabel, popularity_rank AS popularityRank,
-                   sido, sigungu, eupmyeon, lat, lng, is_dummy AS dummy
+                   sido, sigungu, eupmyeon, lat, lng, image_url AS imageUrl, is_dummy AS dummy
               FROM tour
              WHERE id = #{id}
             """)

@@ -1,5 +1,14 @@
 # 진행 상황
 
+## 2026-11-30 관광지 상세에 대표 사진 (브랜치 `bgh-tour-photo`)
+- 원본 `raw.spot.image_url`(26곳 모두 visitkorea 사진 주소)을 화면까지 연결
+- 서버: `Tour` · `TourMapper.findById` · `TourDetailResponse` 에 `imageUrl` 추가 (`GET /api/tours/{id}`), 캠핑장 관광지 목록 `CampTourRow` · `CampTourResponse` 에도 (`GET /api/camps/{id}/tours`)
+- 웹 캠핑장 상세 관광지 탭 목록 썸네일에도 사진 (앱 목록은 번호 줄이라 사진 칸 없음)
+- 화면: 앱 `MobileTourDetailView` 사진 칸에 `src` 연결, 웹 `WebTourDetailView` "준비 중" 칸 → 사진 (없으면 예전처럼 빈 칸)
+- DB: `merge_to_public.sql` 에 `tour.image_url` 칸 추가 · spot 에서 옮기기. 공용 DB 는 merge 대신 `ALTER TABLE tour ADD COLUMN image_url` + `UPDATE … FROM raw.spot` 으로 채움(26/26, 관광지 id 유지)
+- 확인: 서버 `mvnw test` 통과, `npm run build` 통과
+- 화면 확인: 앱 · 웹 관광지 상세 사진 나옴(사용자 확인). 웹 목록 썸네일은 확인 못 함
+
 ## 2026-11-27 차박 코드 리팩토링: 문구 · 매직넘버 상수로 모으기 (브랜치 `bgh-chabak-refactor`, 동작 변경 없음)
 - 피드백: "차박 부분 메시지 모아서 변수 처리, 매직넘버 정리"
 - 서버 `ChabakService`: 오류 문구 4개 → `MSG_*` 상수, 레이어 종류 → `LAYER_*`, 차 시간 어림 `1.4 · 45 · 60 · 1000` → `ROAD_DETOUR · CAR_KMH · …`, 위·경도 범위 · ×100 → 이름 붙은 상수

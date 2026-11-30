@@ -17,6 +17,7 @@ public record TourDetailResponse(
         String eupmyeon,
         double lat,
         double lng,
+        String imageUrl,     // 대표 사진 주소 (없으면 null → 화면은 빈 사진 칸)
         boolean dummy,
         From from,
         List<PlaceInfo> infos,

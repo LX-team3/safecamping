@@ -81,6 +81,8 @@ ALTER TABLE facility ADD  CONSTRAINT facility_type_check
 ALTER TABLE camp     ADD COLUMN IF NOT EXISTS source_id varchar(20);  -- raw.camps.content_id
 ALTER TABLE facility ADD COLUMN IF NOT EXISTS source_id varchar(60);  -- raw.facilities.id
 ALTER TABLE tour     ADD COLUMN IF NOT EXISTS source_id varchar(20);  -- raw.spot.spot_id
+-- 관광지 대표 사진 주소 (raw.spot.image_url). 2026-11-30 공용 DB 에는 ALTER + UPDATE 로 먼저 채움
+ALTER TABLE tour     ADD COLUMN IF NOT EXISTS image_url varchar(300);
 
 -- ---------------------------------------------------------------------
 -- 3. 캠핑장 23곳: raw.camps → camp
@@ -166,7 +168,7 @@ SELECT f.id,
 --    어느 키워드에도 안 맞으면 마지막 줄(빈 키워드)로 '관광지'(culture) — 관광지가 통째로 빠지지 않게
 -- ---------------------------------------------------------------------
 INSERT INTO tour (source_id, name, category, category_label, nature, popularity_rank,
-                  sido, sigungu, eupmyeon, lat, lng, is_dummy)
+                  sido, sigungu, eupmyeon, lat, lng, image_url, is_dummy)
 SELECT DISTINCT ON (s.spot_id)
        s.spot_id::text,
        s.name,
@@ -179,6 +181,8 @@ SELECT DISTINCT ON (s.spot_id)
        pg_temp.eupmyeon(s.address),
        round(s.latitude, 6),
        round(s.longitude, 6),
+       CASE WHEN s.image_url ~* '^https?://' AND length(s.image_url) <= 300
+            THEN s.image_url END,             -- 사진 주소가 아니거나 너무 길면 뺀다 (캠핑장 사진과 같은 규칙)
        false
   FROM raw.spot s
   JOIN (VALUES

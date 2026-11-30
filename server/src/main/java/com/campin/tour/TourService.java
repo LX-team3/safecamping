@@ -21,7 +21,7 @@ public class TourService {
             throw new InvalidRequestException("없는 관광지입니다.");
         }
         return new TourDetailResponse(t.getId(), t.getName(), t.getCategoryLabel(), t.getPopularityRank(),
-                t.getSido(), t.getSigungu(), t.getEupmyeon(), t.getLat(), t.getLng(), t.isDummy(),
+                t.getSido(), t.getSigungu(), t.getEupmyeon(), t.getLat(), t.getLng(), t.getImageUrl(), t.isDummy(),
                 fromOf(id, campId),
                 placeMapper.findInfos(PlaceMapper.TOUR, id),
                 placeMapper.findNotes(PlaceMapper.TOUR, id));
