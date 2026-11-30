@@ -4,7 +4,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { keepMapSized, loadKakaoMap } from '@/utils/kakaoMap'
 import { applyMapType, mapType } from '@/utils/mapType'
-import { DEMO_POINTS, INJE_CENTER, verdictColor } from '@/utils/chabak'
+import { DEMO_POINTS, INJE_CENTER, INJE_ZOOM, verdictColor } from '@/utils/chabak'
 import { useRouter } from 'vue-router'
 import { facilityBadgeEl, facilityPopupEl } from '@/utils/facilityIcon'
 import { FACILITY_LABEL } from '@/utils/place'
@@ -49,7 +49,7 @@ onMounted(async () => {
   mode.value = 'kakao'
   map = new kakao.maps.Map(el.value, {
     center: new kakao.maps.LatLng(INJE_CENTER.lat, INJE_CENTER.lng),
-    level: 10,
+    level: INJE_ZOOM,
   })
   stopSizing = keepMapSized(map, el.value)
   applyMapType(kakao, map) // 지도 설정 시트에서 고른 종류 (지도·스카이뷰)
@@ -89,7 +89,7 @@ function openFacilityPopup(f) {
   closeFacilityPopup()
   const content = facilityPopupEl(f, FACILITY_LABEL[f.type] ?? '시설', () => router.push(`/app/facilities/${f.id}`))
   facPopup = new kakao.maps.CustomOverlay({
-    map, position: new kakao.maps.LatLng(f.lat, f.lng), content, yAnchor: 1, zIndex: 30,
+    map, position: new kakao.maps.LatLng(f.lat, f.lng), content, yAnchor: 1, zIndex: Z.popup,
     clickable: true, // 말풍선을 누른 것이 지도 클릭으로 넘어가지 않게
   })
   facPopupId = f.id
@@ -151,13 +151,25 @@ function layerIconEl(item, color, type, size, glyph = null) {
 
 // 차박 후보지는 개수가 많아(최대 1000곳) 멀리서는 작은 점, 이 레벨보다 가까이 확대했을 때만 아이콘 (겹침 · 속도 때문)
 // 카카오 지도 레벨은 숫자가 작을수록 가까움. 5 는 너무 가까이 가야 해서 확대해도 점만 보였다 → 7 (화면 폭 2km 안팎, 이때 한 화면의 후보지는 수십 곳)
+// 지도 위 겹침 순서 (클수록 위): 레이어(LAYER_Z) < 시설 배지 < 내 위치 < 고른 자리 핀 < 시설 이름표
+const Z = { facility: 3, me: 4, pin: 5, popup: 30 }
 const ICON_LEVEL = 7
 let openAsIcon = false
+// 아이콘 크기(px): 등록 야영장 텐트는 원래 크기, 확대한 차박 후보지 자동차는 조금 크게 (그림은 칸의 72%)
+const CAMP_ICON_PX = 30
+const OPEN_ICON_PX = 36
+const OPEN_ICON_FILL = '72%'
+// 지도를 맞출 때 가장자리 여백(px, 위 · 오른쪽 · 아래 · 왼쪽)
+//  - 레이어 전체: 위 칩 줄 · 아래 시트(작게)에 가리지 않게
+//  - 고른 필지: 아래 판정 카드(화면 아래쪽 절반쯤)에 가리지 않게 아래를 크게
+const LAYER_FIT_PAD = [70, 70, 110, 20]
+const PARCEL_FIT_PAD = [90, 60, 320, 60]
+const PARCEL_MIN_LEVEL = 3 // 아주 작은 필지는 이보다 더 확대하지 않음
 
 // 이 레이어의 점/아이콘 하나
 function layerMarkerEl(layer, item, color) {
-  if (layer.type === 'camp') return layerIconEl(item, color, 'camp', 30) // 원래 크기
-  if (layer.type === 'open' && openAsIcon) return layerIconEl(item, color, 'car', 36, '72%')
+  if (layer.type === 'camp') return layerIconEl(item, color, 'camp', CAMP_ICON_PX)
+  if (layer.type === 'open' && openAsIcon) return layerIconEl(item, color, 'car', OPEN_ICON_PX, OPEN_ICON_FILL)
   return layerDotEl(item, color)
 }
 
@@ -225,7 +237,7 @@ function syncLayers() {
     all.extend(b.getNorthEast())
     any = true
   })
-  if (any) map.setBounds(all, 70, 70, 110, 20)
+  if (any) map.setBounds(all, ...LAYER_FIT_PAD)
 }
 
 watch(() => props.layers, syncLayers)
@@ -269,12 +281,12 @@ function draw() {
   // 안전 시설: 탐색 지도와 같은 흰 바탕 아이콘 배지 (plain)
   props.facilities.forEach((f) => {
     const badge = tappableBadge(f, facilityBadgeEl({ type: f.type, plain: true }))
-    drawn.push(new kakao.maps.CustomOverlay({ map, position: new kakao.maps.LatLng(f.lat, f.lng), content: badge, zIndex: 3, clickable: true }))
+    drawn.push(new kakao.maps.CustomOverlay({ map, position: new kakao.maps.LatLng(f.lat, f.lng), content: badge, zIndex: Z.facility, clickable: true }))
   })
   if (facPopupId != null && !props.facilities.some((f) => f.id === facPopupId)) closeFacilityPopup() // 그 시설이 꺼졌으면 말풍선도
   if (props.picked) {
     const position = new kakao.maps.LatLng(props.picked.lat, props.picked.lng)
-    drawn.push(new kakao.maps.CustomOverlay({ map, position, content: pinEl(), yAnchor: 1, zIndex: 5 }))
+    drawn.push(new kakao.maps.CustomOverlay({ map, position, content: pinEl(), yAnchor: 1, zIndex: Z.pin }))
   }
 }
 
@@ -288,9 +300,8 @@ watch(() => props.parcel, (parcel) => {
   if (!map || !parcel || map.getLevel() <= FIT_LEVEL) return
   const bounds = new kakao.maps.LatLngBounds()
   toPolygons(parcel).forEach((path) => path.forEach((ring) => ring.forEach((p) => bounds.extend(p))))
-  // 아래 판정 카드(화면 아래쪽 절반쯤)에 가리지 않게 아래 여백을 크게
-  map.setBounds(bounds, 90, 60, 320, 60)
-  if (map.getLevel() < 3) map.setLevel(3) // 아주 작은 필지는 너무 확대되지 않게
+  map.setBounds(bounds, ...PARCEL_FIT_PAD)
+  if (map.getLevel() < PARCEL_MIN_LEVEL) map.setLevel(PARCEL_MIN_LEVEL)
 })
 
 // 화면에서 지도를 옮길 때 (인제군으로 이동 · 근처 후보 누르기)
@@ -308,7 +319,7 @@ function showMe(lat, lng) {
   const dot = document.createElement('span')
   dot.className = 'chabak-me'
   meOverlay?.setMap(null)
-  meOverlay = new kakao.maps.CustomOverlay({ map, position, content: dot, zIndex: 4 })
+  meOverlay = new kakao.maps.CustomOverlay({ map, position, content: dot, zIndex: Z.me })
   map.setLevel(4)
   map.panTo(position)
 }

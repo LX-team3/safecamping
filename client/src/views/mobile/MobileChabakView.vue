@@ -16,7 +16,10 @@ import MobileMapModeToggle from '@/components/mobile/MobileMapModeToggle.vue'
 import MobileBottomNav from '@/components/mobile/MobileBottomNav.vue'
 import { api } from '@/utils/api'
 import { facilityOn, initFacilityOn, onTypes, toggleFacilityOn } from '@/utils/facilityLayers'
-import { GRADE_LABEL, INJE_CENTER, LAYER_CHIPS, SAFETY_FILTERS, VERDICT, distanceText, driveMinOf } from '@/utils/chabak'
+import {
+  CHABAK_DEFAULT_NAME, CHABAK_MSG, CHABAK_PLACE, GEO_OPTIONS, GRADE_LABEL, INJE_CENTER, INJE_ZOOM, LAYER_CHIPS, SAFETY_FILTERS,
+  VERDICT, distanceText, driveMinOf,
+} from '@/utils/chabak'
 import { vHscroll } from '@/utils/hscroll'
 import { useDragSheet, useElementHeight } from '@/utils/dragSheet'
 import { useFavoriteStore } from '@/stores/favorite'
@@ -30,21 +33,25 @@ const error = ref(null) // { message, outside } — outside: 인제군 밖(404)
 // ---- 아래 시트 높이: 3단계 (작게 · 카드 · 전체) — 끌기·애니메이션은 utils/dragSheet.js ----
 // 판정 카드: 작게 = 손잡이 + 판정 한 줄, 카드 = 내용 높이에 맞춤(화면의 60%까지), 전체 = 위쪽 지도만 조금 남김
 // 둘러보기: 작게 = 손잡이 + 검색 + 칩 줄 (탐색과 같음), 카드 = 화면의 55%, 전체 = 목록
-const MIN_H = 84
+const MIN_H = 84 // 판정 카드 작게: 손잡이 + 판정 한 줄
 const BROWSE_MIN = 168 // 손잡이 + 검색창 + 칩 줄 (탐색 COLLAPSED 와 같음)
 const TOP_GAP = 56 // 전체일 때 위에 남기는 지도 높이
+const HANDLE_H = 28 // 시트 위 손잡이 칸 높이
+const CARD_MAX_RATIO = 0.6 // 판정 카드 단계: 화면의 60%까지
+const BROWSE_CARD_RATIO = 0.55 // 둘러보기 카드 단계: 화면의 55%
+const STAGE_H_GUESS = 700 // 지도 칸 높이를 재기 전 임시 값
 const stageEl = ref(null)
 const contentEl = ref(null)
-const stageH = useElementHeight(stageEl, 700) // 지도 칸 높이 (아래 탭 뺀 것)
+const stageH = useElementHeight(stageEl, STAGE_H_GUESS) // 지도 칸 높이 (아래 탭 뺀 것)
 const contentH = useElementHeight(contentEl) // 시트 안 내용의 실제 높이 (결과가 오거나 자세히 보기로 늘어나면 다시 잼)
 
 const browsing = computed(() => !picked.value) // 둘러보기(목록) 상태인지
 const snapHeights = computed(() =>
   browsing.value
-    ? { min: BROWSE_MIN, card: Math.round(stageH.value * 0.55), full: stageH.value - TOP_GAP }
+    ? { min: BROWSE_MIN, card: Math.round(stageH.value * BROWSE_CARD_RATIO), full: stageH.value - TOP_GAP }
     : {
         min: MIN_H,
-        card: Math.max(MIN_H, Math.min(28 + contentH.value, stageH.value * 0.6)),
+        card: Math.max(MIN_H, Math.min(HANDLE_H + contentH.value, stageH.value * CARD_MAX_RATIO)),
         full: stageH.value - TOP_GAP,
       },
 )
@@ -52,7 +59,7 @@ const snapHeights = computed(() =>
 const { snap, dragging, style: sheetStyle, events: dragEvents } = useDragSheet(snapHeights, 'min')
 // 카드·작게일 때 안쪽 스크롤 칸을 보이는 높이에 맞춘다 (단계가 정해진 뒤에만 바뀜 → 끄는 동안 다시 배치 없음)
 // 둘러보기에서는 검색·칩 줄(손잡이 포함 BROWSE_MIN)을 뺀 높이가 목록 칸
-const bodyMax = computed(() => snapHeights.value[snap.value] - (browsing.value ? BROWSE_MIN : 28))
+const bodyMax = computed(() => snapHeights.value[snap.value] - (browsing.value ? BROWSE_MIN : HANDLE_H))
 const expanded = computed(() => snap.value === 'full') // 자세히 보기 (사유 전부 · 규제구역 · 근처 목록)
 
 // ---- 갈 수 있는 곳 레이어 (차박 후보지 · 등록 야영장) ----
@@ -215,7 +222,7 @@ const locateMsg = ref('')
 function locate() {
   locateMsg.value = ''
   if (!navigator.geolocation) {
-    locateMsg.value = '이 브라우저는 위치 찾기를 지원하지 않아요.'
+    locateMsg.value = CHABAK_MSG.noGeolocation
     return
   }
   locating.value = true
@@ -230,9 +237,9 @@ function locate() {
     },
     () => {
       locating.value = false
-      locateMsg.value = '위치 권한이 없어 내 위치를 찾지 못했어요.'
+      locateMsg.value = CHABAK_MSG.noLocationPermission
     },
-    { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 },
+    GEO_OPTIONS,
   )
 }
 
@@ -262,7 +269,7 @@ async function pick(lat, lng) {
 }
 
 function goInje() {
-  mapRef.value?.moveTo(INJE_CENTER.lat, INJE_CENTER.lng, 10)
+  mapRef.value?.moveTo(INJE_CENTER.lat, INJE_CENTER.lng, INJE_ZOOM)
   backToBrowse()
 }
 
@@ -322,7 +329,6 @@ function onMapPick(lat, lng, item) {
 // 시트는 캠핑장 상세와 같은 MobilePlanSheet. 내 캠핑 카드에서 누르면 /chabak?lat=&lng= 로 이 자리가 다시 열린다
 const selectedCamp = ref(null) // 고른 등록 야영장 { id, name, area, ... }
 const planOpen = ref(false)
-const PLACE = '강원 인제군' // 판정 범위가 인제군뿐이라 (읍·면은 데이터에 없음)
 const planTarget = computed(() => {
   if (!result.value || !picked.value) return null
   if (selectedCamp.value) {
@@ -330,8 +336,8 @@ const planTarget = computed(() => {
   }
   // "475-3 잡" → "475-3 잡종지" (지번 끝 지목 한 글자를 빼고 지목 이름을 붙임)
   const base = (result.value.jibun ?? '').replace(/\s*[가-힣]$/, '')
-  const name = [base, result.value.jimok].filter(Boolean).join(' ') || '차박지'
-  return { campId: null, name, place: PLACE, lat: picked.value.lat, lng: picked.value.lng }
+  const name = [base, result.value.jimok].filter(Boolean).join(' ') || CHABAK_DEFAULT_NAME
+  return { campId: null, name, place: CHABAK_PLACE, lat: picked.value.lat, lng: picked.value.lng }
 })
 
 // 내 캠핑 카드에서 들어온 경우 (/chabak?lat=&lng=): 지도가 준비되면 그 자리로 가서 판정
