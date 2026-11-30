@@ -67,7 +67,7 @@ function otherTours() {
 
     <template v-else>
       <main class="body">
-        <MobilePhotoBox square :alt="tour.name" :caption="`${tour.name} 대표 사진`" />
+        <MobilePhotoBox square :src="tour.imageUrl || ''" :alt="tour.name" :caption="`${tour.name} 대표 사진`" />
         <div class="text">
           <div class="tags">
             <span class="tag">{{ tour.categoryLabel }}</span>

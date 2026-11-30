@@ -76,7 +76,7 @@ public class CampService {
                 Comparator.nullsLast(Comparator.naturalOrder()));
         return campMapper.findTours(id).stream()
                 .sorted(Comparator.comparing((CampTourRow t) -> !isWanted(t, wanted)).thenComparing(byRank))
-                .map(t -> new CampTourResponse(t.getId(), t.getName(), t.getDriveMin(), t.getNote(),
+                .map(t -> new CampTourResponse(t.getId(), t.getName(), t.getImageUrl(), t.getDriveMin(), t.getNote(),
                         isWanted(t, wanted)))
                 .toList();
     }
