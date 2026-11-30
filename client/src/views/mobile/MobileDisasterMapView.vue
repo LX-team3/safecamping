@@ -4,9 +4,10 @@
 // 화면을 떠나면 지도를 정리한다 (Cesium 은 그래픽 메모리를 많이 써서 꼭 destroy 해야 함)
 // 실시간(/api/disaster/now, 10분마다)·기상특보는 utils/disasterLive.js — 웹(WebDisasterMapView)과 같이 쓴다
 // ?demo=advisory·warning: 호우특보 예시 알림(utils/localNotify.js)을 누르고 들어옴 → 예시 비 양 · 예시 특보로 보여 준다 ("현상황 보기"로 실황 복귀)
+// ?demo 가 없으면 기본 예시(START_DEMO: 3시간 60mm · 호우주의보 예시)로 시작, ?demo=live 면 실황
 import { onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { RAIN_DEMOS } from '@/data/rainWarningDemo'
+import { pickDemo } from '@/data/rainWarningDemo'
 import { createDisasterMap, initialState } from '@/utils/disasterMap'
 import { useDisasterLive } from '@/utils/disasterLive'
 import MobileAlertPill from '@/components/mobile/MobileAlertPill.vue'
@@ -36,7 +37,7 @@ let alive = true
 
 // 예시 알림으로 들어왔으면 그 비 양으로 미리 보기 + 특보 칸에 예시 (지도가 준비된 뒤에만 가능)
 function applyDemo() {
-  const d = RAIN_DEMOS[route.query.demo]
+  const d = pickDemo(route.query.demo)
   if (!d || !map.value) return
   map.value.setRain(d.rain3h)
   live.showDemo(d)
