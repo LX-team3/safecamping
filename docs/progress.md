@@ -1,5 +1,11 @@
 # 진행 상황
 
+## 2026-12-01 모임방 위치 탭: 방장은 기준점 그대로 (DB · 서버 변경 없음)
+- 시연용 위치 기준점을 위도 37.4943592 · 경도 126.8876652 로 바꿈 (사용자가 준 좌표, `utils/familyColor.js` `DEMO_BASE`)
+- `demoSpot`: 1번(방을 만든 사람 = 가장 먼저 들어온 사람)은 기준점 그대로. 2번부터는 예전처럼 137.5°씩 돌려 150m 에서 30m 씩 멀어짐 (8번째 330m)
+- 이미 저장된 위치는 각자 [내 위치 찍기]를 다시 눌러야 새 자리로 바뀜
+- 확인: `npm run build` 통과 (500kB 경고는 원래 있던 파일). 확인 못 함: 실제 지도에서 마커 위치
+
 ## 2026-11-30 관광지 상세에 대표 사진 (브랜치 `bgh-tour-photo`)
 - 원본 `raw.spot.image_url`(26곳 모두 visitkorea 사진 주소)을 화면까지 연결
 - 서버: `Tour` · `TourMapper.findById` · `TourDetailResponse` 에 `imageUrl` 추가 (`GET /api/tours/{id}`), 캠핑장 관광지 목록 `CampTourRow` · `CampTourResponse` 에도 (`GET /api/camps/{id}/tours`)
