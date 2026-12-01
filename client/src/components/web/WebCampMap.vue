@@ -18,6 +18,8 @@ const props = defineProps({
   // 고른 캠핑장에서 시설까지 가는 경로: [{ key, type, name, lat, lng, color, label, path? }] (path: [[위도, 경도], ...] 도로 경로)
   routes: { type: Array, default: () => [] },
   focusKey: { type: String, default: null }, // 강조할 경로 key (나머지는 흐리게)
+  // 경로 출발점 { lat, lng }. 비우면 고른 캠핑장에서 출발 (차박 판정은 찍은 지점이 캠핑장이 아니라서 따로 넘긴다)
+  routeFrom: { type: Object, default: null },
   // 차박 판정 구역 (면): [{ key, geometry: GeoJSON(Polygon·MultiPolygon), color }] — 색은 utils/chabak 의 verdictColor() 값
   zones: { type: Array, default: () => [] },
   parcel: { type: Object, default: null }, // 고른 차박 자리의 필지 경계 { geometry, color } (판정 색으로 진하게)
@@ -164,9 +166,16 @@ function drawZones() {
   }
 }
 
+// 선 투명도: 캠핑장은 진하게(1), 차박 판정(routeFrom)은 선 5개가 지도를 덮어 너무 선명해서 반투명 (사용자 요청 2026-12-01)
+//   차박: 보통 0.55 · 누른 시설 0.85 · 나머지(흐리게) 0.2
+function lineOpacity(key, dim) {
+  if (!props.routeFrom) return dim ? 0.3 : 1
+  if (dim) return 0.2
+  return props.focusKey === key ? 0.85 : 0.55
+}
 // 고른 캠핑장 → 시설 경로: 직선 + 시설 배지 + "약 N분" (실제 도로 경로가 아니라 직선이다)
 function drawRoutes() {
-  const from = props.camps.find((c) => c.id === props.selectedId)
+  const from = props.routeFrom || props.camps.find((c) => c.id === props.selectedId)
   if (!from || !props.routes.length) return
   props.routes.forEach((r) => {
     const dim = props.focusKey && props.focusKey !== r.key
@@ -180,7 +189,7 @@ function drawRoutes() {
       path: line,
       strokeWeight: props.focusKey === r.key ? 6 : 4,
       strokeColor: r.color,
-      strokeOpacity: dim ? 0.3 : 1,
+      strokeOpacity: lineOpacity(r.key, dim),
     }))
     const wrap = document.createElement('span')
     wrap.className = 'web-route-end'
@@ -205,8 +214,8 @@ function drawMe() {
 
 function fit() {
   if (!map) return
-  // 경로가 있으면 캠핑장과 시설이 다 보이게, 없으면 캠핑장 핀 기준
-  const from = props.camps.find((c) => c.id === props.selectedId)
+  // 경로가 있으면 출발점(캠핑장 · 차박 지점)과 시설이 다 보이게, 없으면 캠핑장 핀 기준
+  const from = props.routeFrom || props.camps.find((c) => c.id === props.selectedId)
   const pts = props.routes.length && from ? [from, ...props.routes] : props.me && !props.camps.length ? [props.me] : props.camps
   fitPoints(kakao, map, pts, [90, 80, 90, 80])
 }

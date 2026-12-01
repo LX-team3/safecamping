@@ -5,6 +5,8 @@
 //   GET /api/chabak/verdict?lat=&lng=     판정 · 사유 · 규제구역 · 필지 경계 · 근처 후보지 · 근처 야영장
 //   GET /api/chabak/score?lat=&lng=       안전점수 (직선거리 기준 — 캠핑장 점수와 기준이 다름, server/CLAUDE.md)
 //   GET /api/chabak/facilities?lat=&lng=  종류별 가까운 시설 3곳
+//   GET /api/chabak/routes?lat=&lng=      종류별 가장 가까운 시설까지 카카오 자동차 경로 (캠핑장 경로와 같은 모양)
+//     → "가까운 안전 시설"을 캠핑장 상세의 "주변 안전시설"처럼: 차로 n분 · 골든타임 · 누르면 지도에 도로 경로
 // 저장(하트)은 없다: 차박 후보지는 캠핑장 표(camp)에 없어 저장 목록(saved_camp)에 담을 수 없음 (사용자 결정)
 // 내 캠핑에 일정 등록: 웹 캠핑장 상세와 같은 시트. 등록 야영장은 campId 로, 후보지 · 찍은 자리는 위치(lat·lng)로 저장
 //   POST /api/member/camp-plans (stores/myCamping.add) — 차박 자리 일정도 출발 준비 체크리스트가 된다
@@ -25,15 +27,22 @@ import {
 const props = defineProps({
   // 고른 자리 { kind: open·camp·point(지도에서 찍은 곳), name, area, lat, lng, imageUrl?, campId? (등록 야영장이면 camp.id) }
   spot: { type: Object, required: true },
+  focusKey: { type: String, default: null }, // 지도에서 강조 중인 시설 (캠핑장 상세와 같음)
 })
 // score: 안전점수를 받으면 부모에 알린다 → 지도에서 찍은 자리 핀에도 같은 점수가 보이게
-const emit = defineEmits(['back', 'parcel', 'pick', 'score'])
+// routes · focus: 지도에 그릴 경로 · 강조할 시설 (캠핑장 상세 WebCampDetailPanel 과 같은 모양)
+const emit = defineEmits(['back', 'parcel', 'pick', 'score', 'routes', 'focus'])
 
 const TIER_BY_GRADE = { safe: 'safe', caution: 'mid', danger: 'warn' }
 
 const verdict = ref(null) // ChabakVerdictResponse
 const score = ref(null) // ChabakScoreResponse
 const facilities = ref([]) // [{ id, type, name, lat, lng, distanceKm }]
+const routes = ref([]) // 카카오 경로 [{ facilityId, type, name, ok, distanceKm, durationMin, path }] (못 받으면 빈 목록 → 직선 어림)
+const routeState = ref('loading') // loading · kakao · straight · error
+// 지도에 경로 선을 그릴지: 처음엔 숨기고 "지도에 경로 보기"를 누르면 5개 다 (캠핑장 상세의 "주변 안전시설" 탭을 누를 때와 같은 느낌)
+// 찍자마자 선 5개가 지도를 덮어 판정 구역이 잘 안 보여서 (사용자 요청 2026-12-01)
+const showRoutes = ref(false)
 const error = ref('')
 let req = 0 // 다른 자리를 빨리 연달아 고르면 늦게 온 앞 응답이 덮지 않게
 
@@ -43,8 +52,12 @@ async function load() {
   verdict.value = null
   score.value = null
   facilities.value = []
+  routes.value = []
+  showRoutes.value = false // 새 자리를 고르면 선은 다시 숨긴다 (판정 구역이 먼저 보이게)
   emit('parcel', null)
+  emit('focus', null)
   const at = { lat: props.spot.lat, lng: props.spot.lng }
+  loadRoutes(at, no) // 경로는 따로: 카카오가 느리거나 실패해도 판정은 먼저 보여야 해서
   // 셋을 동시에 부르고, 하나가 실패해도 나머지는 보여 준다
   const [v, s, f] = await Promise.allSettled([
     api('/api/chabak/verdict', { params: at }),
@@ -64,8 +77,25 @@ async function load() {
   }
   if (f.status === 'fulfilled') facilities.value = f.value
 }
+// 카카오 자동차 경로 (캠핑장 상세처럼 자동으로). 같은 지점은 서버가 하루 저장해 둬서 다시 열어도 카카오를 안 부른다
+async function loadRoutes(at, no) {
+  routeState.value = 'loading'
+  try {
+    const res = await api('/api/chabak/routes', { params: at })
+    if (no !== req) return // 기다리는 사이 다른 자리를 골랐으면 버린다
+    routes.value = res.routes
+    routeState.value = res.source
+  } catch {
+    if (no === req) routeState.value = 'error' // 직선거리로 어림한 시간을 보여 준다
+  }
+}
 watch(() => `${props.spot.lat},${props.spot.lng}`, load, { immediate: true })
-onBeforeUnmount(() => emit('parcel', null)) // 패널을 닫으면 지도의 필지 칠도 지운다
+// 패널을 닫으면 지도의 필지 칠 · 경로도 지운다
+onBeforeUnmount(() => {
+  emit('parcel', null)
+  emit('routes', [])
+  emit('focus', null)
+})
 
 const v = computed(() => verdict.value?.verdict)
 const verdictInfo = computed(() => VERDICT[v.value] || null)
@@ -85,6 +115,31 @@ const FAC_ORDER = ['er', 'fire', 'police', 'pharmacy', 'store']
 const nearest = computed(() =>
   FAC_ORDER.map((t) => facilities.value.filter((f) => f.type === t).sort((a, b) => a.distanceKm - b.distanceKm)[0]).filter(Boolean),
 )
+// 시설마다 카카오 경로가 있으면 그 시간 · 거리, 없으면 직선거리로 어림 (캠핑장 상세의 minOf · kmOf 와 같은 역할)
+const routeOf = (f) => routes.value.find((r) => r.facilityId === f.id && r.ok)
+const minOf = (f) => routeOf(f)?.durationMin ?? driveMinOf(f.distanceKm)
+const kmOf = (f) => routeOf(f)?.distanceKm ?? f.distanceKm
+// 시간 색 · 골든타임: 서버 common/DriveTone 과 같은 기준 (10분 이하 safe) — 캠핑장 상세의 tone 과 같게
+const toneOf = (f) => (minOf(f) <= 10 ? 'safe' : 'caution')
+const anyKakao = computed(() => nearest.value.some((f) => routeOf(f)))
+const erRoute = computed(() => { const er = nearest.value.find((f) => f.type === 'er'); return er ? routeOf(er) : null })
+// 지도에 그릴 경로 (캠핑장 상세와 같은 모양). 출발점은 WebExploreView 가 이 자리 좌표를 지도에 따로 넘긴다
+const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+const CHIP_COLOR = { er: 'hospital', fire: 'fire', police: 'police', store: 'store', pharmacy: 'pharmacy' }
+const colorOf = (type) => cssVar(`--web-fac-${CHIP_COLOR[type] || 'shelter'}`)
+const mapRoutes = computed(() =>
+  !showRoutes.value ? [] : nearest.value.map((f) => ({ key: String(f.id), type: f.type, name: f.name, lat: f.lat, lng: f.lng, color: colorOf(f.type), label: `${minOf(f)}분`, path: routeOf(f)?.path })),
+)
+watch(mapRoutes, (val) => emit('routes', val), { immediate: true })
+// 시설을 누르면 그 선을 강조 (선이 숨어 있으면 먼저 다 보이게)
+const toggleFocus = (f) => {
+  showRoutes.value = true
+  emit('focus', props.focusKey === String(f.id) ? null : String(f.id))
+}
+function toggleRoutes() {
+  showRoutes.value = !showRoutes.value
+  if (!showRoutes.value) emit('focus', null)
+}
 
 // ---- 사진: 등록 야영장은 캠핑장 사진, 후보지는 그 자리 스카이뷰(카카오 정적 지도) ----
 const skyEl = ref(null)
@@ -199,7 +254,9 @@ async function savePlan() {
               {{ v }}
             </span>
             <b>{{ verdictInfo?.title || '판정' }}</b>
-            <span v-if="score?.erDriveMin != null">응급실 차로 약 {{ score.erDriveMin }}분 (직선거리 어림)</span>
+            <!-- 응급실 시간: 카카오 경로를 받았으면 그 값, 아니면 점수 API 의 직선 어림 -->
+            <span v-if="erRoute">응급실 차로 약 {{ erRoute.durationMin }}분 (카카오 길찾기)</span>
+            <span v-else-if="score?.erDriveMin != null">응급실 차로 약 {{ score.erDriveMin }}분 (직선거리 어림)</span>
           </span>
         </div>
 
@@ -228,17 +285,28 @@ async function savePlan() {
           </dl>
         </section>
 
-        <!-- 가까운 안전 시설 -->
+        <!-- 가까운 안전 시설: 캠핑장 상세 "주변 안전시설"과 같은 모양 (차로 n분 · 골든타임 · 누르면 지도에 도로 경로 · 길찾기) -->
         <section v-if="nearest.length" class="sec">
-          <h3>가까운 안전 시설</h3>
-          <ul class="facs">
-            <li v-for="f in nearest" :key="f.id">
-              <span class="ftype">{{ FACILITY_LABEL[f.type] || f.type }}</span>
-              <span class="fname">{{ f.name }}</span>
-              <span class="fdist">{{ f.distanceKm }}km · 약 {{ driveMinOf(f.distanceKm) }}분</span>
-            </li>
-          </ul>
-          <p class="hint">거리 · 시간은 직선거리로 어림한 값입니다.</p>
+          <div class="sec-head">
+            <h3>가까운 안전 시설</h3>
+            <button type="button" class="route-toggle" :class="{ on: showRoutes }" :aria-pressed="showRoutes" @click="toggleRoutes">
+              {{ showRoutes ? '경로 숨기기' : '지도에 경로 보기' }}
+            </button>
+          </div>
+          <span class="basis">{{ routeState === 'loading' ? '차로 가는 시간을 확인하는 중이에요...' : anyKakao ? '시간은 차로 가는 예상 시간이에요 (카카오 길찾기)' : '길찾기를 받지 못해 직선거리로 어림한 시간이에요' }}</span>
+          <div class="rfacs">
+            <div v-for="(f, i) in nearest" :key="f.id" class="rfac" :class="{ on: focusKey === String(f.id) }">
+              <button type="button" class="rhead" :aria-pressed="focusKey === String(f.id)" @click="toggleFocus(f)">
+                <span class="ricon" :style="{ background: colorOf(f.type) }">{{ i + 1 }}</span>
+                <span class="rname"><b>{{ f.name }}</b><span>{{ FACILITY_LABEL[f.type] || f.type }} · {{ routeOf(f) ? '' : '직선 ' }}{{ kmOf(f) }}km</span></span>
+                <span class="rtime"><b :class="toneOf(f)">약 {{ minOf(f) }}분</b><span v-if="toneOf(f) === 'safe'" class="golden">골든타임 안</span></span>
+              </button>
+              <!-- 시설 상세 화면은 캠핑장 기준이라 차박 자리에서는 길찾기만 -->
+              <div v-if="focusKey === String(f.id)" class="rbtns">
+                <a :href="directionsUrl(f, { name: spot.name, lat: spot.lat, lng: spot.lng })" target="_blank" rel="noopener" class="dir">길찾기</a>
+              </div>
+            </div>
+          </div>
         </section>
 
         <!-- 근처 차박 후보 (주의 · 불가일 때 서버가 보내 줌) -->
@@ -502,6 +570,127 @@ async function savePlan() {
 }
 .irow dd {
   margin: 0;
+}
+/* 칸 제목 줄: 제목 + 오른쪽 "지도에 경로 보기" */
+.sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sec-head h3 {
+  margin: 0;
+}
+.route-toggle {
+  flex: 0 0 auto;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--web-green);
+  border-radius: 999px;
+  background: var(--web-bg);
+  color: var(--web-green);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.route-toggle.on {
+  background: var(--web-green);
+  color: var(--web-white);
+}
+/* 가까운 안전 시설 (캠핑장 상세 WebCampDetailPanel 의 .facs · .fac 와 같은 모양, 이름만 r 로 시작 — 아래 근처 후보 목록 .facs 와 겹치지 않게) */
+.basis {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: var(--web-text-sub);
+}
+.rfacs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rfac {
+  border: 1px solid var(--web-line-info);
+  border-radius: 12px;
+  background: var(--web-bg);
+}
+.rfac.on {
+  border-color: var(--web-best);
+  background: var(--web-best);
+}
+.rhead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  color: var(--web-text);
+  font-family: inherit;
+}
+.ricon {
+  flex: 0 0 30px;
+  height: 30px;
+  border-radius: 999px;
+  color: var(--web-white);
+  font-size: 13px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.rname {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.rname b {
+  font-size: 15px;
+}
+.rname span {
+  font-size: 12px;
+  color: var(--web-text-sub);
+}
+.rtime {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+.rtime b {
+  font-size: 15px;
+  white-space: nowrap;
+}
+.rtime b.safe { color: var(--web-grade-safe); }
+.rtime b.caution { color: var(--web-grade-danger-fg); }
+.golden {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--web-grade-safe-bg);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--web-grade-safe);
+  white-space: nowrap;
+}
+.rbtns {
+  padding: 0 12px 12px 54px;
+}
+.rbtns .dir {
+  height: 38px;
+  border-radius: 10px;
+  background: var(--web-green);
+  color: var(--web-white);
+  font-size: 13px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 .facs {
   margin: 0;

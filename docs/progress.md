@@ -1,5 +1,16 @@
 # 진행 상황
 
+## 2026-12-01 차박 판정: 가까운 안전 시설에 카카오 길찾기 (브랜치 `bgh-tour-photo`, DB 변경 없음)
+- 전에는 직선거리로 어림한 시간뿐 → 캠핑장 상세처럼 카카오 차 시간 · 도로 경로 (사용자 결정: 캠핑장과 같게 자동으로, 시연용이라 호출 수 감수)
+- 서버 `chabak/ChabakRouteService` + `GET /api/chabak/routes?lat=&lng=` (응답은 캠핑장 경로와 같은 모양). 종류별 직선 가장 가까운 1곳, 동시 호출, 실패하면 직선, 같은 지점 24시간 저장. `route/RouteService` 의 `CACHE_FOR` · `toPath` 를 public 으로 같이 씀
+- 웹 `WebChabakDetailPanel`: "가까운 안전 시설"을 캠핑장 상세 "주변 안전시설" 모양으로 (약 n분 · 골든타임 · 누르면 지도에 도로 경로 · 길찾기). 점수 상자의 응급실 시간도 카카오 값이 있으면 그 값. 시설 상세 버튼은 캠핑장 기준 화면이라 뺌
+  - 지도 `WebCampMap` 에 `routeFrom`(경로 출발점) 추가 — 차박은 출발점이 캠핑장이 아니라 찍은 지점이라서. 캠핑장은 그대로
+- 앱 `MobileChabakView` · `MobileChabakMap`: 판정 카드 "가까운 시설"을 카카오 시간 · 골든타임으로, 차박 지도에 찍은 지점 → 시설 경로 선 + 시간
+- 지도 선은 처음엔 숨김 → "지도에 경로 보기" 버튼(웹 · 앱)을 누르면 5개 다, 시설을 누르면 그 선 강조. 선은 반투명(0.55, 누른 시설 0.85) — 찍자마자 선이 지도를 덮어서 (사용자 요청)
+- 확인: 서버 `mvnw test` 통과 (`ChabakRouteServiceTest` 5개: 종류별 1곳 · 카카오 값 바꾸기 · 실패 직선 · 같은 지점 저장 · 위치 400), `npm run build` 통과
+- 실제 호출 확인 (DB 복구 후): 38.07, 128.32 → 5곳 모두 카카오(응급실 인제고려병원 22분 17.7km 등), 같은 지점 두 번째는 저장분(0.03초)
+- **확인 못 함**: 브라우저 화면 (웹 경로 선 · 버튼, 앱 지도 선)
+
 ## 2026-12-01 1분 진단 결과 서버 저장 (브랜치 `bgh-tour-photo`, DB `schema_07.sql` 은 사용자가 공용 DB 에 실행)
 - 전에는 결과가 브라우저(localStorage)에만 있어 다른 기기에서 안 보였음 → `survey_answer` 를 `answers` · `result` jsonb 로 바꿔 서버에 저장
 - 서버 `survey/`: `GET`·`PUT /api/member/survey` = `{ answers(8문항), result(type · nick · ax · who · siteName · weak · rules · keywords), savedAt }`. 보기 값 검사는 `SurveyService` (webSurvey.js 와 같은 값). 옛 5문항 `SurveyQuestions` · `/api/survey/questions` 삭제
