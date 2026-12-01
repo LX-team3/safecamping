@@ -85,6 +85,10 @@ onMounted(() => {
 // ---- 캠핑 전날 브리핑 (초인종) ----
 const briefOpen = ref({}) // 일정 id → 펼쳤는지
 const briefFailed = ref({}) // 일정 id → 출발 준비 응답을 못 받았는지
+const briefMore = ref({}) // 일정 id → 대비 줄 "더보기"를 펼쳤는지
+function toggleBriefMore(id) {
+  briefMore.value = { ...briefMore.value, [id]: !briefMore.value[id] }
+}
 // 일정 id → AI 대비 행동 { loading, result } (서버 응답 BriefResult). 화면을 연 동안 한 번만 부른다
 // 왜 한 번만: 부를 때마다 서버가 Claude 를 불러 비용이 든다. 펼쳤다 접었다 해도 다시 부르지 않는다
 const aiBriefs = ref({})
@@ -354,14 +358,23 @@ async function remove(p) {
                   <ul v-if="p.brief" class="brief-lines">
                     <li v-for="l in p.brief" :key="l.key">
                       <b :class="{ warn: l.warn }">{{ l.label }}</b>
-                      <span>{{ l.text }}<small v-if="l.source" class="brief-src">근거 · {{ l.source }}</small></span>
+                      <span>{{ l.text }}
+                        <!-- 대비가 여러 줄이면 나머지는 더보기로 (브리핑을 3줄로 짧게 두려고) -->
+                        <template v-if="l.more?.length">
+                          <span :id="`brief-more-${p.id}`" class="brief-more" :class="{ open: briefMore[p.id] }" :inert="!briefMore[p.id]">
+                            <span class="brief-more-inner"><span v-for="(t, i) in l.more" :key="i">{{ t }}</span></span>
+                          </span>
+                          <button type="button" class="more-btn" :aria-expanded="!!briefMore[p.id]" :aria-controls="`brief-more-${p.id}`"
+                            @click="toggleBriefMore(p.id)">{{ briefMore[p.id] ? '접기' : '더보기' }}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
+                        </template>
+                      </span>
                     </li>
                   </ul>
                   <p v-else-if="briefFailed[p.id]" class="brief-msg">브리핑을 불러오지 못했어요. 출발 준비에서 확인해 주세요.</p>
                   <p v-else class="brief-msg">브리핑을 불러오는 중이에요…</p>
-                  <!-- AI 대비 행동: 만드는 중 / 썼을 때 무엇으로 만들었는지 알린다 (믿을지 판단할 수 있게) -->
+                  <!-- AI 대비 행동: 만드는 중 / 썼을 때 AI 가 골랐다는 것을 알린다 (믿을지 판단할 수 있게) -->
                   <p v-if="p.brief && p.aiLoading" class="brief-note">안전자료에서 대비 행동을 찾는 중이에요…</p>
-                  <p v-else-if="p.brief && p.aiUsed" class="brief-note">대비 행동은 공공기관 안전자료를 바탕으로 AI가 골랐어요</p>
+                  <p v-else-if="p.brief && p.aiUsed" class="brief-note">공공기관 안전자료를 바탕으로 AI가 안내합니다.</p>
                 </div>
               </div>
             </div>
@@ -465,13 +478,21 @@ async function remove(p) {
                     <ul v-if="p.brief" class="brief-lines">
                       <li v-for="l in p.brief" :key="l.key">
                         <b :class="{ warn: l.warn }">{{ l.label }}</b>
-                        <span>{{ l.text }}<small v-if="l.source" class="brief-src">근거 · {{ l.source }}</small></span>
+                        <span>{{ l.text }}
+                          <template v-if="l.more?.length">
+                            <span :id="`brief-more-${p.id}`" class="brief-more" :class="{ open: briefMore[p.id] }" :inert="!briefMore[p.id]">
+                              <span class="brief-more-inner"><span v-for="(t, i) in l.more" :key="i">{{ t }}</span></span>
+                            </span>
+                            <button type="button" class="more-btn" :aria-expanded="!!briefMore[p.id]" :aria-controls="`brief-more-${p.id}`"
+                              @click="toggleBriefMore(p.id)">{{ briefMore[p.id] ? '접기' : '더보기' }}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
+                          </template>
+                        </span>
                       </li>
                     </ul>
                     <p v-else-if="briefFailed[p.id]" class="brief-msg">브리핑을 불러오지 못했어요. 출발 준비에서 확인해 주세요.</p>
                     <p v-else class="brief-msg">브리핑을 불러오는 중이에요…</p>
                     <p v-if="p.brief && p.aiLoading" class="brief-note">안전자료에서 대비 행동을 찾는 중이에요…</p>
-                    <p v-else-if="p.brief && p.aiUsed" class="brief-note">대비 행동은 공공기관 안전자료를 바탕으로 AI가 골랐어요</p>
+                    <p v-else-if="p.brief && p.aiUsed" class="brief-note">공공기관 안전자료를 바탕으로 AI가 안내합니다.</p>
                   </div>
                 </div>
               </div>
@@ -856,11 +877,55 @@ h1 {
   font-size: 13px;
   color: var(--color-text-sub);
 }
-/* AI 대비 행동의 근거: 행동 글 아래 작은 회색 글 */
-.brief-src {
-  display: block;
-  font-size: 11px;
-  color: var(--color-text-sub);
+/* 대비 더보기: 브리핑 펼치기와 같은 grid 행 0fr ↔ 1fr 방식으로 나머지 대비 줄을 스르륵 연다 */
+.brief-more {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 0.3s ease, opacity 0.3s ease;
+}
+.brief-more.open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.brief-more-inner {
+  overflow: hidden;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.brief-more-inner > span:first-child {
+  padding-top: 6px;
+}
+/* 더보기 · 접기: 누를 수 있게 보이도록 주의 색 테두리 알약 (브리핑 상자 테두리와 같은 색) */
+.more-btn {
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  padding: 2px 9px;
+  border: 1px solid var(--color-caution);
+  border-radius: 12px;
+  background: var(--color-card);
+  color: var(--color-caution);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.more-btn svg {
+  transition: transform 0.25s ease;
+}
+.more-btn[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .brief-more,
+  .more-btn svg {
+    transition: none;
+  }
 }
 /* AI 안내 한 줄: 줄 목록 아래, 구분선 위에 작게 */
 .brief-note {
