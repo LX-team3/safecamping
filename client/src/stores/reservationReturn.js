@@ -5,7 +5,7 @@ import { defineStore } from 'pinia'
 // 외부 예약 사이트에서 실제로 예약했는지는 알 수 없어서 사용자에게 묻는다
 // localStorage 에 두는 이유: 같은 탭에서 갔다가 뒤로 와서 새로고침돼도 남아 있게 (로그인과 상관없이 이 기기에서만)
 const KEY = 'campin.reservationVisit'
-const MIN_AWAY_MS = 10 * 1000 // 이보다 빨리 돌아오면 그냥 둘러본 것으로 보고 묻지 않는다
+const MIN_AWAY_MS = 3 * 1000 // 이보다 빨리 돌아오면 그냥 둘러본 것으로 보고 묻지 않는다
 const MAX_AGE_MS = 24 * 60 * 60 * 1000 // 하루가 지난 기록은 버린다
 
 function read() {
