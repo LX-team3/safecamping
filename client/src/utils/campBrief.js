@@ -1,5 +1,6 @@
 // 캠핑 전날 브리핑 (내 캠핑 카드의 초인종 버튼을 누르면 펼쳐지는 줄들)
-// 기본은 이미 있는 데이터를 정해진 문장 틀에 넣은 3줄. AI 대비 행동(RAG)을 받으면 2) 진단 줄 자리를 그 줄들로 바꾼다 (아래 buildBriefLines)
+// 기본은 이미 있는 데이터를 정해진 문장 틀에 넣은 3줄. AI 대비 행동(RAG)을 받으면 2) 진단 줄 자리를 대비 줄로 바꾼다
+//   (대비가 여러 줄이면 첫 줄만 보이고 나머지는 "더보기" — 아래 aiLine · buildBriefLines)
 // AI 를 못 받으면(실패 · 검사 통과 줄 없음) 이 3줄이 그대로 대체 브리핑이 된다
 //  1) 특보 · 날씨: 서버 출발 준비 응답(GET /api/member/camp-plans/{id}/checklist)의 warnings · forecast — 기상청 값 그대로
 //  2) 진단: 1분 진단 저장 결과(weak = 가장 약한 분야)와 그 분야의 안전 수칙 제목
@@ -69,17 +70,18 @@ export function briefSurveyOf(savedSurvey) {
   return { who: A.who || [], kid: A.kid || null, site: A.site || null, weak: savedSurvey.weak || [] }
 }
 
-// AI 줄 하나 → 브리핑 줄. 근거는 "행정안전부 2016" 처럼 기관 · 연도만 (제목은 길어서 화면이 좁다)
-function aiLine(l, i) {
-  const source = l.sources.map((s) => [s.org, s.year].filter(Boolean).join(' ')).join(', ')
-  return { key: `ai-${i}`, label: '대비', text: l.text, source }
+// AI 대비 행동 → 브리핑 줄 하나. 첫 줄만 바로 보이고, 나머지는 more 에 담아 "더보기"로 펼친다
+//   왜: 브리핑을 항상 3줄(특보·날씨 · 대비 · 준비물)로 짧게 두려고. 서버가 중요한 순서로 주므로 첫 줄이 가장 중요하다
+//   근거(sources)는 화면에 보이지 않는다 (2026-12-01 결정). 서버가 근거 없는 줄을 이미 버려서 여기 온 줄은 모두 근거가 있다
+function aiLine(lines) {
+  return { key: 'ai', label: '대비', text: lines[0].text, more: lines.slice(1).map((l) => l.text) }
 }
 
 // plan: 내 캠핑 일정, checklist: 출발 준비 응답, savedSurvey: stores/survey.js 의 briefSource (없으면 null)
 // ai: 서버 브리핑 응답(없거나 ai=false 면 지금의 3줄 그대로)
-//   AI 가 있으면 진단 줄 자리에 대비 행동 줄들이 들어간다 (AI 가 진단의 조심할 분야를 반영해 행동을 고르므로)
+//   AI 가 있으면 진단 줄 자리에 대비 줄이 들어간다 (AI 가 진단의 조심할 분야를 반영해 행동을 고르므로)
 //   특보 · 날씨 줄과 준비물 줄은 AI 가 아니라 여기서 서버 값으로 만든다 → 숫자는 기상청 값 그대로
 export function buildBriefLines(plan, checklist, savedSurvey, checkedIds, ai = null) {
-  const middle = ai?.ai && ai.lines?.length ? ai.lines.map(aiLine) : [surveyLine(savedSurvey)]
-  return [weatherLine(plan, checklist), ...middle, checklistLine(checklist, checkedIds)]
+  const middle = ai?.ai && ai.lines?.length ? aiLine(ai.lines) : surveyLine(savedSurvey)
+  return [weatherLine(plan, checklist), middle, checklistLine(checklist, checkedIds)]
 }
