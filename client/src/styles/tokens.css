@@ -127,6 +127,13 @@
   --color-survey-must: #8a6a1e;       /* 내 유형에 중요한 체크 항목 글씨 (--web-grade-danger-fg) */
   --color-survey-rec-from: #f2c24e;   /* 추천 점수 상자 그러데이션 (--web-rec-from · mid · to) */
   --color-survey-rec-mid: #2a9468;
+  /* 1분 진단 동물별 색 (웹 WebSurveyView 의 TYPE_COLOR 와 같은 값 — 웹 토큰에서 옮김) */
+  --color-animal-raccoon: #bb6949;    /* 불멍 너구리 (--web-terracotta) */
+  --color-animal-squirrel: #a0782e;   /* 낙엽 다람쥐 (--web-prep) */
+  --color-animal-bear: #7a4fb0;       /* 이불 속 곰 (--web-fac-pharmacy) */
+  --color-animal-turtle: #1f6c53;     /* 등껍질 거북이 (--web-grade-safe) */
+  --color-animal-ducks: #3e6fa8;      /* 꼬마 오리 가족 (--web-link-blue) */
+  --color-animal-frog: #6f803d;       /* 장마 개구리 (--web-grade-caution) */
   --color-survey-rec-to: #145238;
   --font-base: 'Noto Sans KR', system-ui, sans-serif;
   --frame-width: 390px;       /* 모바일 화면 폭 */

@@ -2,13 +2,14 @@
 // 내 정보 화면 (설계: ForYouNew.dc.html 진단 전 / Me.dc.html 진단 후).
 // 진단 후 카드에는 고른 답 요약을 보여 준다. 카드 바탕은 웹 메인 색과 같은 진한 숲 초록 (검정은 앱에서 혼자 튀어서 2026-11-27 바꿈)
 // 설계의 "내 유형 안전수칙"·캠핑 기록·안전 체크 카드는 데이터가 없어 아직 뺐다
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useSurveyStore } from '@/stores/survey'
 import { useMyCampingStore } from '@/stores/myCamping'
 import MobileBottomNav from '@/components/mobile/MobileBottomNav.vue'
 import { METAVERSE_PATH } from '@/utils/webLinks'
+import { answerTags, characterOf } from '@/utils/webSurvey'
 
 const auth = useAuthStore()
 const survey = useSurveyStore()
@@ -17,11 +18,17 @@ const router = useRouter()
 
 onMounted(async () => {
   try {
-    await survey.load(auth.isLoggedIn) // 이 브라우저에 저장된 내 진단 답 (요약 카드)
+    await survey.load(auth.isLoggedIn) // 서버에 저장한 진단 결과 (내 유형 카드)
   } catch {
     // 진단 카드를 못 불러와도 나머지 메뉴는 쓸 수 있게 둔다 (진단 전 모양으로 보임)
   }
 })
+
+// 서버에 저장한 진단 결과 ("결과 저장" 버튼). 다른 기기(웹)에서 저장한 것도 보인다
+const saved = computed(() => survey.saved ?? null)
+const char = computed(() => (saved.value ? characterOf(saved.value.result.type) : null))
+const savedSummary = computed(() => (saved.value ? answerTags(saved.value.answers).join(' · ') : ''))
+const imgFailed = ref(false) // 캐릭터 그림을 못 불러오면 이모지 글자로
 
 // 아직 화면이 없는 메뉴는 누를 수 없게 두고 "준비 중"으로 안내한다 (to 가 있으면 이동)
 // 로그인하면 Me.dc.html 의 메뉴 5개, 안 했으면 ForYouNew.dc.html 의 메뉴 (로그인·알림·공지)
@@ -54,15 +61,35 @@ async function logout() {
     <div class="me">
       <h1>내 정보</h1>
 
-      <!-- 진단 후 (Me.dc.html) -->
-      <div v-if="survey.done && survey.summary" class="diagnosis">
+      <!-- 저장한 결과: 캐릭터 + 유형 이름 → "내 유형 보기"(저장한 결과 화면, 거기서 다시 진단) -->
+      <div v-if="saved" class="diagnosis">
+        <div class="tyrow">
+          <span class="tyface" aria-hidden="true">
+            <img v-if="char && !imgFailed" :src="char.img" alt="" width="60" height="60" @error="imgFailed = true" />
+            <span v-else>{{ char?.emoji }}</span>
+          </span>
+          <div class="head">
+            <span class="step">{{ auth.member.name }}님의 캠핑 유형</span>
+            <span class="result">{{ saved.result.nick }}</span>
+            <span class="save-hint">{{ savedSummary }}</span>
+          </div>
+        </div>
+        <div class="result-actions">
+          <RouterLink to="/app/survey?view=result" class="redo">내 유형 보기</RouterLink>
+          <RouterLink to="/app/survey" class="redo ghost">다시 진단하기</RouterLink>
+        </div>
+      </div>
+
+      <!-- 진단 후 · 저장 전 (Me.dc.html) -->
+      <div v-else-if="survey.done && survey.summary" class="diagnosis">
         <div class="head">
           <span class="step">{{ auth.isLoggedIn ? `${auth.member.name}님의 1분 진단` : '내 1분 진단' }}</span>
           <span class="result">{{ survey.summary }}</span>
-          <span v-if="!auth.isLoggedIn" class="save-hint">로그인하면 진단 결과가 저장됩니다.</span>
+          <span class="save-hint">{{ auth.isLoggedIn ? "결과 화면에서 '결과 저장'을 누르면 다른 기기에서도 볼 수 있어요." : '로그인하면 진단 결과를 저장할 수 있어요.' }}</span>
         </div>
         <div class="result-actions">
-          <RouterLink to="/app/survey" class="redo">다시 진단하기</RouterLink>
+          <RouterLink to="/app/survey?view=result" class="redo">결과 보기</RouterLink>
+          <RouterLink to="/app/survey" class="redo ghost">다시 진단하기</RouterLink>
         </div>
       </div>
 
@@ -212,6 +239,31 @@ h1 {
   font-weight: 800;
   display: flex;
   align-items: center;
+}
+/* 저장한 유형: 캐릭터 그림 + 글 */
+.tyrow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.tyface {
+  flex: none;
+  width: 60px;
+  height: 60px;
+  font-size: 44px;
+  line-height: 60px;
+  text-align: center;
+}
+.tyface img {
+  width: 60px;
+  height: 60px;
+  display: block;
+}
+/* 보조 버튼: 진한 초록 위 흰 테두리 */
+.redo.ghost {
+  background: none;
+  border: 1.5px solid var(--color-card);
+  color: var(--color-card);
 }
 .menu {
   margin: 0;

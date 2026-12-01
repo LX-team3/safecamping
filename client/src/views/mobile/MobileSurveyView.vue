@@ -13,7 +13,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useSurveyStore } from '@/stores/survey'
 import {
   ALLQ, KID_OPTS, PARTS, answeredCount, campTypeOf, computeResult, emptyAnswers, isReady,
-  needsErBonus, pickAnswer, saveResult,
+  needsErBonus, pickAnswer,
 } from '@/utils/webSurvey'
 
 const auth = useAuthStore()
@@ -36,8 +36,9 @@ onMounted(async () => {
   } catch (e) {
     error.value = e.message
   }
-  if (survey.answers) A.value = { ...emptyAnswers(), ...survey.answers, who: [...survey.answers.who] }
-  // 내 정보의 "결과 다시 보기"(?view=result): 저장된 답으로 결과 화면부터 연다 (뒤로 → 내 정보)
+  // 내 정보의 "내 유형 보기"(?view=result): 서버에 저장한 답으로 결과 화면부터 연다 (뒤로 → 내 정보)
+  const base = route.query.view === 'result' && survey.saved ? survey.saved.answers : survey.answers
+  if (base) A.value = { ...emptyAnswers(), ...base, who: [...base.who] }
   if (route.query.view === 'result' && isReady(A.value)) showResult(false)
 })
 
@@ -65,7 +66,7 @@ let releaseResult = null // 결과로 넘어갈 때 쌓은 뒤로가기 칸 (휴
 let openedAsResult = false // 내 정보에서 결과부터 열었는지 (그러면 뒤로 = 내 정보)
 function submit() {
   if (!ready.value) return
-  survey.save(A.value, auth.isLoggedIn).catch(() => {}) // 로그인했으면 이 브라우저에 사용자별로, 아니면 이 탭에만
+  survey.save(A.value) // 지금 답만 바꾼다 (지도 "내 유형 점수"가 읽음). 서버 저장은 "결과 저장" 버튼
   showResult(true)
 }
 // 결과 화면 열기. stacked: 설문에서 넘어온 경우 휴대폰 뒤로가기 칸을 쌓아 설문으로 돌아가게
@@ -167,14 +168,25 @@ function say(m) {
   clearTimeout(toastTimer)
   toastTimer = setTimeout(() => (toast.value = ''), 2600)
 }
-function save() {
+// "결과 저장": 서버에 답 + 결과 유형을 저장 → 내 정보 "내 유형"에 보이고, 다른 기기(웹)에서도 보인다
+const saving = ref(false)
+async function save() {
   if (!auth.isLoggedIn) return say('로그인하면 결과를 저장할 수 있어요')
-  say(saveResult(auth.member.id, A.value, r.value) ? '결과를 저장했어요 (이 기기에 저장돼요)' : '저장하지 못했어요')
+  if (saving.value) return
+  saving.value = true
+  try {
+    await survey.saveResult(A.value)
+    say('결과를 저장했어요 · 내 정보에서 다시 볼 수 있어요')
+  } catch (e) {
+    say(e.message)
+  } finally {
+    saving.value = false
+  }
 }
 </script>
 
 <template>
-  <div ref="scroller" class="survey">
+  <div ref="scroller" class="survey" :style="r ? { '--tc': `var(--color-animal-${r.type.key}, var(--color-survey-fire))` } : null">
     <!-- 위 줄: 뒤로 + (설문일 때) 진행 막대. 스크롤해도 늘 보이게 -->
     <div class="topbar">
       <button type="button" class="backbtn" :aria-label="step === 'result' ? '설문으로 돌아가기' : '뒤로'" @click="goBack">
@@ -230,7 +242,7 @@ function save() {
     <template v-else-if="r">
       <div class="head">
         <h1>나의 캠핑 안전 유형</h1>
-        <p class="res"><b :class="`c-${r.type.color}`">{{ r.type.ax }}</b>를 가장 조심해야 하는 <b>‘{{ r.type.nick }}’</b> 유형이에요</p>
+        <p class="res"><b class="tc">{{ r.type.ax }}</b>를 가장 조심해야 하는 <b>‘{{ r.type.nick }}’</b> 유형이에요</p>
       </div>
       <div class="body">
         <!-- 유형 카드: 캐릭터 → 이름 → 성격 말풍선 → 행동 말풍선 → 주의 꼬리표 · 해시태그 (웹의 좁은 화면 배치와 같음) -->
@@ -240,11 +252,11 @@ function save() {
             <img v-if="!imgFailed" :src="r.type.img" alt="" width="150" height="150" @error="imgFailed = true" />
             <span v-else aria-hidden="true">{{ r.type.emoji }}</span>
           </button>
-          <h2 class="cname" :class="`c-${r.type.color}`">{{ r.type.nick }}<small v-if="!tapped" class="tap-hint">캐릭터를 눌러 보세요</small></h2>
-          <p class="bubble b-trait" :class="`tint-${r.type.color}`">{{ r.type.trait }}</p>
-          <p :key="tipIdx" class="bubble b-act" :class="[`fill-${r.type.color}`, { again: tipIdx > 0 || tapped }]" aria-live="polite">{{ r.type.tips[tipIdx] }}</p>
+          <h2 class="cname tc">{{ r.type.nick }}<small v-if="!tapped" class="tap-hint">캐릭터를 눌러 보세요</small></h2>
+          <p class="bubble b-trait">{{ r.type.trait }}</p>
+          <p :key="tipIdx" class="bubble b-act" :class="{ again: tipIdx > 0 || tapped }" aria-live="polite">{{ r.type.tips[tipIdx] }}</p>
           <div class="meta">
-            <span class="risk" :class="`bg-${r.type.color}`">
+            <span class="risk">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"
                 stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20zM12 10v4M12 17h.01" /></svg>{{ r.type.risk }}
             </span>
@@ -273,12 +285,12 @@ function save() {
             </div>
             <div class="call119">
               <span class="emoji" aria-hidden="true">📞</span>
-              <span><b>위급하면 바로 119</b><span>캠핑장 이름 · 사이트 번호부터 말해요</span></span>
+              <span><b>위급하면 바로 119</b><span>캠핑장 이름 · 사이트 번호부터 말합니다</span></span>
             </div>
           </section>
 
           <!-- 대비할 것 -->
-          <section v-else-if="tab === 'check'" class="panel" :class="`tone-${r.type.color}`">
+          <section v-else-if="tab === 'check'" class="panel tone">
             <h3>이렇게 대비하세요</h3>
             <div v-for="g in [['출발 전에 챙겨요', r.checks], ['미리 알아둬요', r.know]]" :key="g[0]" class="cgroup">
               <b>{{ g[0] }}</b>
@@ -319,7 +331,7 @@ function save() {
         </div>
 
         <div class="actions">
-          <button type="button" class="save" @click="save">
+          <button type="button" class="save" :disabled="saving" @click="save">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"
               aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z" /></svg>결과 저장
           </button>
@@ -572,11 +584,8 @@ function save() {
   opacity: 0.4;
   cursor: default;
 }
-/* ---- 결과: 유형 색 ---- */
-.c-water { color: var(--color-survey-water); }
-.c-fire { color: var(--color-survey-fire); }
-.bg-water { background: var(--color-survey-water); }
-.bg-fire { background: var(--color-survey-fire); }
+/* ---- 결과: 동물 색 (--tc = tokens.css 의 --color-animal-<동물>, 맨 위 .survey 에서 정함. 웹과 같은 색) ---- */
+.tc { color: var(--tc, var(--color-survey-fire)); }
 .tcard {
   padding: 22px 18px;
   border: 1px solid var(--color-survey-track);
@@ -654,26 +663,18 @@ button.face:active > span {
   font-weight: 600;
   animation-delay: 0.75s;
 }
-.b-trait.tint-fire {
-  border: 1.5px solid var(--color-survey-fire);
-  background: var(--color-survey-warn-bg);
-  color: var(--color-survey-warn-ink);
-}
-.b-trait.tint-water {
-  border: 1.5px solid var(--color-survey-water);
-  background: var(--color-survey-sky);
-  color: var(--color-survey-water);
+/* 성격 말풍선: 동물 색 테두리 + 그 색을 옅게 깐 바탕 (행동 말풍선은 진하게 채움 → 둘이 구분됨) */
+.b-trait {
+  border: 1.5px solid var(--tc, var(--color-survey-fire));
+  background: color-mix(in srgb, var(--tc, var(--color-survey-fire)) 10%, var(--color-card));
+  color: var(--color-text);
 }
 .b-act {
   font-weight: 700;
   color: var(--color-card);
-  background: var(--color-survey-fire);
-  box-shadow: 0 8px 22px rgba(187, 105, 73, 0.28);
+  background: var(--tc, var(--color-survey-fire));
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--tc, var(--color-survey-fire)) 28%, transparent);
   animation-delay: 1.05s;
-}
-.b-act.fill-water {
-  background: var(--color-survey-water);
-  box-shadow: 0 8px 22px rgba(62, 90, 102, 0.28);
 }
 .b-act.again {
   animation-delay: 0s;
@@ -693,6 +694,7 @@ button.face:active > span {
   padding: 4px 12px;
   border-radius: 999px;
   color: var(--color-card);
+  background: var(--tc, var(--color-survey-fire));
   font-size: 13px;
   font-weight: 800;
 }
@@ -951,8 +953,10 @@ button.face:active > span {
 }
 /* 내 유형에 특히 중요한 항목: 유형 색(위 캐릭터 카드와 같은 색)으로 테두리 · 옅은 바탕 · 오른쪽 작은 ! 표시
    (예전: 노랑 바탕 + 갈색 왼쪽 띠 + 갈색 굵은 글씨 → 경고 상자처럼 무거워 보여서 바꿈). 체크하면 강조를 거둔다 */
-.tone-fire { --tone: var(--color-survey-fire); --tone-bg: var(--color-survey-warn-bg); }
-.tone-water { --tone: var(--color-survey-water); --tone-bg: var(--color-survey-sky); }
+.tone {
+  --tone: var(--tc, var(--color-survey-fire));
+  --tone-bg: color-mix(in srgb, var(--tc, var(--color-survey-fire)) 10%, var(--color-card));
+}
 .ck.must {
   border: 1.5px solid var(--tone);
   background: var(--tone-bg);

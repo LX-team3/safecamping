@@ -60,7 +60,7 @@ const error = ref('')
 // 추천 · 목록을 "안전점수 + 가산점" 순(서버 sort=bonus)으로 받는다. 등급(색 · 묶음)은 저장된 안전점수 그대로
 const auth = useAuthStore()
 const survey = useSurveyStore()
-onMounted(() => survey.load(auth.isLoggedIn).catch(() => {})) // 로그인했으면 이 브라우저에 저장된 내 진단 답
+onMounted(() => survey.load(auth.isLoggedIn).catch(() => {})) // 로그인했으면 서버에 저장한 내 진단 결과 (지금 답이 없을 때 그 답을 씀)
 const bonusReasons = computed(() => erBonusReasons(survey.answers))
 const bonusActive = computed(() => bonusReasons.value.length > 0 && survey.bonusOn)
 // 웹은 "+5" 를 따로 붙이지 않고 점수 숫자 자체를 바꿔 보여 준다 (사용자 결정). 등급(grade · 색 · 묶음)은 저장된 점수 그대로
