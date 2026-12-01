@@ -7,7 +7,7 @@
 // 주의: 여기 나오는 시간과 속도는 게임을 위한 값이에요. 실제 홍수가 차오르는 속도가 아니에요.
 import * as THREE from 'three'
 import { pointInRing, distToSegs } from './geo.js'
-import { disposeTree, guideArrow } from './shapes.js'
+import { disposeTree } from './shapes.js'
 import { emojiTexture } from './missions.js'
 
 // ---------- 설정 (게임용 값) ----------
@@ -155,9 +155,7 @@ export function createFlood({ scene, camp, terrain }) {
   icon.renderOrder = 6
   icon.scale.set(4, 4, 1)
   icon.position.set(exitPos.x, exitPos.y + 6, exitPos.z)
-  // 캐릭터 머리 위 화살표 (출구를 가리켜요)
-  const arrow = guideArrow(0x1fc46b) // 흰 테두리가 있는 초록 화살표 (shapes.js)
-  group.add(ring, icon, arrow)
+  group.add(ring, icon)
 
   // ---------- 비 ----------
   // 짧은 선 여러 개를 캐릭터 둘레에 뿌리고, 아래로 떨어뜨렸다가 바닥에 닿으면 다시 위로 올려요
@@ -227,10 +225,7 @@ export function createFlood({ scene, camp, terrain }) {
     if (camFocus) updateRain(dt, camFocus)
     icon.position.y = exitPos.y + 6 + Math.sin(anim * 2) * 0.4
     ring.scale.setScalar(1 + Math.sin(anim * 4) * 0.08)
-    if (!playerPos) {
-      arrow.visible = false
-      return null
-    }
+    if (!playerPos) return null
     time += dt
 
     // 1단계: 강물이 차올라요
@@ -241,11 +236,6 @@ export function createFlood({ scene, camp, terrain }) {
     const level = WATER_START + (WATER_END - WATER_START) * p
     for (const m of riverWaters) m.position.y = fill < 1 ? riverY : floor + level
     setWater(Math.floor(cells.length * p), level)
-
-    // 화살표: 출구 쪽을 가리켜요
-    arrow.visible = true
-    arrow.position.set(playerPos.x, playerPos.y + 2.6, playerPos.z)
-    arrow.rotation.y = Math.atan2(exitPos.x - playerPos.x, exitPos.z - playerPos.z)
 
     // 출구에 닿았는지
     if (Math.hypot(exitPos.x - playerPos.x, exitPos.z - playerPos.z) < EXIT_DIST) return 'safe'
