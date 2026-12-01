@@ -34,28 +34,25 @@
       </template>
     </div>
 
-    <!-- 조작 안내: 터치 화면이면 아래쪽에 조이스틱이 있어서 안내를 위쪽에 보여요 -->
-    <div v-if="phase === 'play' && !quiz && !flood && !mini" class="help" :class="{ top: isTouch }">
-      <template v-if="isTouch">조이스틱으로 이동 · 화면을 끌어 둘러보기 · 머리 위 <b>빨간 화살표</b>를 따라가요</template>
-      <template v-else>WASD·방향키 이동 · Shift 달리기 · Space 점프 · 머리 위 <b>빨간 화살표</b>를 따라가요</template>
-    </div>
-
     <!-- 터치 조작(휴대폰): 왼쪽 아래 조이스틱, 오른쪽 아래 달리기·점프 버튼. 퀴즈·미니게임·결과 창이 떠 있으면 숨겨요 -->
+    <!-- .stop: 이 손가락의 움직임이 페이지 전체로 퍼지지 않게 막아요.
+         화면 돌리기(카메라)가 페이지 전체의 손가락 움직임을 듣고 있어서, 안 막으면 조이스틱을 미는 손가락까지
+         "화면 돌리는 손가락"으로 알고 카메라가 이리저리 튀어요 -->
     <template v-if="showPad">
       <div
         ref="stick"
         class="stick"
-        @pointerdown.prevent="stickDown"
-        @pointermove.prevent="stickMove"
-        @pointerup="stickUp"
-        @pointercancel="stickUp"
+        @pointerdown.prevent.stop="stickDown"
+        @pointermove.prevent.stop="stickMove"
+        @pointerup.stop="stickUp"
+        @pointercancel.stop="stickUp"
       >
         <i :style="{ transform: `translate(${knob.x}px, ${knob.y}px)` }"></i>
       </div>
-      <div class="pad-btns">
+      <div class="pad-btns" @pointermove.stop @pointerup.stop @pointercancel.stop>
         <!-- 달리기는 누르고 있지 않아도 되게 켜고 끄는 방식이에요 (한 손으로 점프도 눌러야 해서) -->
-        <button class="pad-btn" :class="{ on: running }" @pointerdown.prevent="toggleRun">🏃<small>달리기</small></button>
-        <button class="pad-btn" @pointerdown.prevent="game.jump()">⬆️<small>점프</small></button>
+        <button class="pad-btn" :class="{ on: running }" @pointerdown.prevent="toggleRun">달리기</button>
+        <button class="pad-btn" @pointerdown.prevent="game.jump()">점프</button>
       </div>
     </template>
 
@@ -68,10 +65,10 @@
     <div v-if="phase === 'loading' || phase === 'ready'" class="dim">
       <div class="panel">
         <h1>⛺ 캠핑장 안전 탐험</h1>
-        <p>인북천 물빛테마공원 캠핑장에 <b>위험 상황</b>이 하나씩 나타나요.</p>
+        <p>인북천 물빛테마공원 캠핑장에 <b>위험 상황</b>이 여러 곳에 나타나요.</p>
         <ul>
           <li>머리 위 <b>빨간 화살표</b>가 위험 지점을 가리켜요.</li>
-          <li>노란 고리 안으로 들어가면 퀴즈가 열려요. 풀면 다음 문제가 다른 곳에 나타나요.</li>
+          <li>노란 고리 안으로 들어가면 퀴즈가 열려요. 문제는 5개씩 나타나고, 다 풀면 새 문제가 나와요.</li>
           <li>화면 위쪽 <b>☀️ 낮 / 🌙 밤</b> 버튼을 누르면 낮과 밤이 바뀌어요. 낮에는 낮 문제, 밤에는 밤 문제가 나와요.</li>
           <li>갑자기 <b>비</b>가 오면 물이 차오르기 전에 <b>출구</b>로 대피해요.</li>
           <li>제한 시간은 없어요. 그만하고 싶을 때 <b>나가기</b>를 눌러요.</li>
@@ -302,7 +299,7 @@ function retry() {
   picked.value = -1
 }
 
-// 문제를 맞히고 "계속 탐험하기"를 눌렀을 때: 다음 문제가 다른 곳에 나타나요
+// 문제를 맞히고 "계속 탐험하기"를 눌렀을 때: 푼 문제는 ✅로 바뀌고, 5개를 다 풀면 새 문제들이 나타나요
 function closeQuiz() {
   game.completeMission(quiz.value.id)
   quiz.value = null
@@ -381,15 +378,8 @@ function choiceClass(i) {
 @media (max-width: 560px) {
   .hud { top: 58px; gap: 12px; padding: 8px 16px; font-size: 16px; }
   /* 정보줄이 내려온 만큼, 그 아래 뜨는 안내·미니게임·비 알림도 한 줄 더 아래로 (겹치지 않게) */
-  .wrap .help.top, .wrap .mini, .wrap .alert { top: 112px; }
+  .wrap .mini, .wrap .alert { top: 112px; }
 }
-.help {
-  position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
-  padding: 8px 16px; background: rgba(255, 255, 255, 0.85); border-radius: 10px; font-size: 14px;
-}
-
-.help.top { top: 66px; bottom: auto; width: max-content; max-width: 92vw; text-align: center; font-size: 13px; }
-
 /* 터치 조작: 왼쪽 아래 조이스틱 */
 .stick {
   position: absolute; left: 28px; bottom: 32px; width: 130px; height: 130px; border-radius: 50%;
@@ -401,10 +391,9 @@ function choiceClass(i) {
 .pad-btns { position: absolute; right: 24px; bottom: 32px; display: flex; gap: 14px; align-items: flex-end; }
 .pad-btn {
   width: 76px; height: 76px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.7);
-  background: rgba(20, 40, 30, 0.6); color: #fff; font-size: 26px; line-height: 1.1;
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: rgba(20, 40, 30, 0.6); color: #fff; font-size: 16px; font-weight: 700; line-height: 1.1;
+  display: flex; align-items: center; justify-content: center;
 }
-.pad-btn small { font-size: 12px; font-weight: 700; }
 .pad-btn.on { background: #e8862e; border-color: #fff; }
 .pad-btn:active { transform: scale(0.94); }
 

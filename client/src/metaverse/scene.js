@@ -9,6 +9,7 @@ import { createDayNight } from './daynight.js'
 import { loadMissions, pickNextMission, findMissionPos, createMissions } from './missions.js'
 import { createFlood } from './flood.js'
 import { createMarshmallowGame } from './minigame.js'
+import { unlockSound, playSiren, stopSiren, sirenOn } from './sound.js'
 
 const NEAR_DIST = 12          // 새 문제가 캐릭터와 이 거리(m)보다 가까우면 다른 문제를 골라요
 // 돌발 미션 "비와 침수 대피"가 시작되는 때 (탐험한 시간 기준, 초). 이 사이에서 무작위로 정해요
@@ -20,10 +21,14 @@ const RAIN_SKY = { day: 0x8a9ba6, night: 0x0a0f1c } // 비 올 때 하늘색
 const RAIN_PARAM = Number(new URLSearchParams(window.location.search).get('rain'))
 // 주소 뒤에 ?quiz=c-n-throw 처럼 문제 id를 붙이면 그 문제만 떠요 (소품 확인·발표용). 없으면 무작위예요
 const QUIZ_PARAM = new URLSearchParams(window.location.search).get('quiz')
-// 발표 시연 순서: 여기에 적은 문제가 적힌 순서대로 먼저 나오고, 마지막 문제를 풀면 바로 비가 와요(침수 대피).
-// 그 뒤로는 원래대로 무작위 문제가 나와요. 고른 대상(아이/어른)의 문제만 써요 (지금은 둘 다 아이 문제).
-// 비워 두면([]) 처음부터 무작위 문제에 무작위 시간으로 비가 와요
-const DEMO_QUIZ = ['c-d-burn', 'c-d-parking']
+// 맵에 한꺼번에 띄우는 문제 수. 푼 문제는 ✅로 바뀌고, 다 풀면 새 문제 묶음이 떠요
+const QUIZ_COUNT = 5
+const SPREAD = 10             // 문제끼리 이 거리(m)보다 가까우면 다른 자리를 골라요 (고리가 겹치지 않게)
+// 꼭 나오는 문제(발표 시연용): 여기에 적은 문제는 처음 묶음에 항상 들어가요 (순서 없이 아무거나 먼저 풀어도 돼요).
+// 이 문제들을 다 풀면 FLOOD_DELAY초 뒤에 비가 와요(침수 대피). 고른 대상(아이/어른)의 문제만 써요 (지금은 둘 다 아이 문제).
+// 비워 두면([]) 전부 무작위 문제에 무작위 시간으로 비가 와요
+const MUST_QUIZ = ['c-d-burn', 'c-d-parking']
+const FLOOD_DELAY = 5         // 꼭 나오는 문제를 다 풀고 비가 오기까지 걸리는 시간(초, 게임용 값)
 const randBetween = ([a, b]) => a + Math.random() * (b - a)
 
 // events: 화면(Vue)에 알려줄 일
@@ -72,8 +77,9 @@ export function createScene(container, events = {}) {
   let exploreTime = 0      // 탐험한 시간(초). 퀴즈를 푸는 동안과 침수 미션 중에는 멈춰요
   let rainAt = Infinity    // exploreTime이 이 값이 되면 비가 오기 시작해요
   let floodFrom = null     // 비가 오기 시작했을 때 캐릭터가 있던 자리 ("다시 대피하기" 때 돌아갈 곳)
-  let demoList = []        // 이번 판에 순서대로 낼 시연 문제 (DEMO_QUIZ 중 고른 대상의 문제)
-  let demoStep = 0         // 시연 문제를 몇 개 풀었는지. demoList 길이와 같아지면 시연 순서가 끝난 거예요
+  let mustList = []        // 이번 판에 꼭 나오는 문제 (MUST_QUIZ 중 고른 대상의 문제)
+  const mustSolved = new Set() // 꼭 나오는 문제 중 푼 것의 id
+  let mustWait = false     // 꼭 나오는 문제를 아직 다 못 풀었으면 true (다 풀면 비가 와요)
   let mini = null          // 진행 중인 미니게임 (마시멜로 굽기). 없으면 null
   let miniQuiz = null      // 미니게임이 끝나면 열 퀴즈
   let playing = false
@@ -114,39 +120,56 @@ export function createScene(container, events = {}) {
     events.onError?.(err)
   })
 
-  // 맵에 문제 하나를 무작위로 띄워요. 지금 고른 대상(아이/어른)과 지금 시간대(낮/밤)에 맞는 문제를 골라요.
+  // 맵에 문제 QUIZ_COUNT개를 한꺼번에 띄워요. 꼭 나오는 문제(아직 안 푼 것)를 먼저 넣고,
+  // 나머지는 지금 고른 대상(아이/어른)과 지금 시간대(낮/밤)에 맞는 문제에서 무작위로 골라요.
   // avoid: 캐릭터 위치. 바로 발밑에 새 문제가 생기지 않게 가까운 곳은 피해요
-  function spawnMission(avoid) {
+  function spawnMissions(avoid) {
     if (missions) missions.dispose()
-    // 정해진 문제: 주소에 적은 문제가 있으면 그것만, 없으면 시연 순서의 다음 문제 (낮·밤과 상관없이 나와요)
-    const forced = (QUIZ_PARAM && pool.find((m) => m.id === QUIZ_PARAM)) || demoList[demoStep]
-    let pick = forced || null
-    let pos = forced ? findMissionPos(forced, camp) : null
-    for (let i = 0; i < 8 && !forced; i++) { // 가까운 곳이 걸리면 몇 번 더 뽑아 봐요
-      pick = pickNextMission(pool, { audience, time: dayNight.mode, solved })
-      pos = findMissionPos(pick, camp, avoid, NEAR_DIST) // 자리는 여기서 한 번만 골라요
-      if (!avoid) break
-      if (Math.hypot(pos.x - avoid.x, pos.z - avoid.z) > NEAR_DIST) break
+    // 주소에 적은 문제가 있으면 그 문제 하나만 띄워요
+    const only = QUIZ_PARAM && pool.find((m) => m.id === QUIZ_PARAM)
+    // 꼭 나오는 문제는 낮·밤과 상관없이 나와요
+    const picks = only ? [only] : mustList.filter((m) => !mustSolved.has(m.id))
+    const spots = picks.map((m) => findMissionPos(m, camp))
+    const dist = (p, q) => Math.hypot(p.x - q.x, p.z - q.z)
+    // 이 시간대 문제를 다 풀었으면 푼 기록을 지우고 처음부터 다시 내요
+    const group = pool.filter((m) => m.audience === audience && m.time === dayNight.mode)
+    if (group.every((m) => solved.has(m.id))) for (const m of group) solved.delete(m.id)
+    // skip: 이미 푼 문제 + 이번 묶음에 넣은 문제 (같은 문제가 두 번 뜨지 않게)
+    const skip = new Set([...solved, ...picks.map((m) => m.id)])
+    while (!only && picks.length < QUIZ_COUNT) {
+      let pick = null
+      let pos = null
+      for (let i = 0; i < 8; i++) { // 캐릭터나 다른 문제와 너무 가까우면 몇 번 더 뽑아 봐요
+        pick = pickNextMission(pool, { audience, time: dayNight.mode, solved: skip })
+        pos = findMissionPos(pick, camp, avoid, NEAR_DIST) // 자리는 여기서 한 번만 골라요
+        if (avoid && dist(pos, avoid) <= NEAR_DIST) continue
+        if (spots.every((sp) => dist(pos, sp) > SPREAD)) break
+      }
+      if (picks.includes(pick)) break // 남은 문제가 모자라면 있는 만큼만 띄워요
+      skip.add(pick.id)
+      picks.push(pick)
+      spots.push(pos)
     }
     // night: 밤이면 소품(모닥불, 랜턴)의 불빛을 켜요
-    missions = createMissions({ scene, camp, terrain, missions: [pick], positions: [pos], night: dayNight.mode === 'night' })
+    missions = createMissions({ scene, camp, terrain, missions: picks, positions: spots, night: dayNight.mode === 'night' })
   }
 
-  // 새 판 준비: 푼 기록을 지우고 문제 하나를 띄운 뒤, 캐릭터를 시작 위치로 돌려놔요.
+  // 새 판 준비: 푼 기록을 지우고 문제들을 띄운 뒤, 캐릭터를 시작 위치로 돌려놔요.
   // 지형·캠핑장은 그대로 두고 문제와 캐릭터만 바꿔서 빠르고 메모리도 아껴요
   // 돌려주는 값: 고른 대상(아이/어른)의 문제 수
   function newRound() {
     solved.clear()
     endFlood()
-    // 시연 순서 준비: DEMO_QUIZ에 적힌 순서 그대로, 고른 대상의 문제만 골라 둬요
-    demoList = DEMO_QUIZ.map((id) => pool.find((m) => m.id === id && m.audience === audience)).filter(Boolean)
-    demoStep = 0
-    spawnMission(null)
+    // 꼭 나오는 문제 준비: MUST_QUIZ 중 고른 대상의 문제만 골라 둬요
+    mustList = MUST_QUIZ.map((id) => pool.find((m) => m.id === id && m.audience === audience)).filter(Boolean)
+    mustSolved.clear()
+    mustWait = mustList.length > 0
+    spawnMissions(null)
     player.reset(missions.list.map((m) => m.pos)) // 퀴즈 지점에서 떨어진 곳에서 시작
     exploreTime = 0
-    // 시연 문제가 있으면 시간으로는 비가 오지 않고, 마지막 시연 문제를 풀었을 때 와요 (completeMission)
+    // 꼭 나오는 문제가 있으면 시간으로는 비가 오지 않고, 그 문제들을 다 풀었을 때 와요 (completeMission)
     if (RAIN_PARAM > 0) rainAt = RAIN_PARAM
-    else rainAt = demoList.length ? Infinity : randBetween(FIRST_RAIN)
+    else rainAt = mustWait ? Infinity : randBetween(FIRST_RAIN)
     return pool.filter((m) => m.audience === audience).length
   }
 
@@ -157,6 +180,7 @@ export function createScene(container, events = {}) {
     if (missions) { missions.dispose(); missions = null }
     floodFrom = player.object.position.clone()
     flood.start()
+    playSiren() // 돌발 미션 시작을 사이렌으로 알려요 (sound.js)
     const sky = RAIN_SKY[dayNight.mode] ?? RAIN_SKY.day
     scene.background.set(sky)
     scene.fog.color.set(sky)
@@ -166,6 +190,7 @@ export function createScene(container, events = {}) {
   function endFlood() {
     if (!flood?.active) return
     flood.stop()
+    stopSiren()
     dayNight.set(dayNight.mode)
     events.onFlood?.('end')
   }
@@ -227,25 +252,32 @@ export function createScene(container, events = {}) {
 
   // 화면(Vue)에서 부르는 함수들
   function start() {
+    unlockSound() // 버튼을 누른 지금 소리를 켤 준비를 해 둬요 (브라우저가 그 전에는 소리를 막아요)
     playing = true
     if (player) player.enabled = true
   }
-  // 문제를 맞혔을 때: 푼 문제로 적어 두고, 바로 다음 문제를 다른 곳에 띄워요
+  // 문제를 맞혔을 때: 푼 문제로 적어 두고, 그 문제의 고리를 ✅로 바꿔요
   function completeMission(id) {
     solved.add(id)
+    missions?.complete(id)
     if (player && playing) player.enabled = true
-    // 시연 문제를 풀었으면 다음 순서로 넘어가요. 마지막 시연 문제였다면 다음 문제 대신 바로 비가 와요
-    if (demoStep < demoList.length && demoList[demoStep].id === id) {
-      demoStep++
-      if (demoStep === demoList.length && flood && player) return startFlood()
+    // 꼭 나오는 문제를 다 풀었으면 FLOOD_DELAY초 뒤에 비가 오게 예약해요.
+    // (탐험한 시간 기준이라, 그 사이 다른 퀴즈를 열면 퀴즈를 푸는 동안은 시간이 멈춰요)
+    if (mustWait && mustList.some((m) => m.id === id)) {
+      mustSolved.add(id)
+      if (mustList.every((m) => mustSolved.has(m.id))) {
+        mustWait = false
+        rainAt = exploreTime + FLOOD_DELAY
+      }
     }
-    if (camp && player) spawnMission(player.object.position)
+    // 떠 있던 문제를 다 풀었으면 새 문제 묶음을 띄워요
+    if (camp && player && missions && missions.list.every((m) => m.done)) spawnMissions(player.object.position)
   }
   // 대피 성공 뒤 "계속 탐험하기": 물을 치우고 퀴즈를 다시 띄워요. 다음 비는 한참 뒤에 와요
   function floodContinue() {
     endFlood()
     rainAt = exploreTime + randBetween(NEXT_RAIN)
-    if (camp && player) spawnMission(player.object.position)
+    if (camp && player) spawnMissions(player.object.position)
     if (player && playing) player.enabled = true
   }
   // 물에 잠긴 뒤 "다시 대피하기": 비가 오기 시작했던 자리로 돌아가서 처음부터 다시 해요
@@ -254,6 +286,7 @@ export function createScene(container, events = {}) {
     flood.stop()
     if (floodFrom) player.moveTo(floodFrom.x, floodFrom.z)
     flood.start()
+    playSiren()
     events.onFlood?.('start')
     if (playing) player.enabled = true
   }
@@ -267,6 +300,7 @@ export function createScene(container, events = {}) {
   function stop() {
     // 미니게임 중에 나가면 꼬치를 치우고 카메라를 원래대로 돌려놔요
     if (mini) { mini.cancel(); mini = null }
+    stopSiren()
     playing = false
     if (player) player.enabled = false
   }
@@ -279,6 +313,7 @@ export function createScene(container, events = {}) {
 
   function dispose() {
     renderer.setAnimationLoop(null)
+    stopSiren()
     if (mini) mini.cancel()
     if (missions) missions.dispose()
     if (flood) flood.dispose()
@@ -295,9 +330,9 @@ export function createScene(container, events = {}) {
     dayNight.set(mode)
     camp?.lamps.setNight(dayNight.mode === 'night') // 가로등 켜고 끄기
     events.onTime?.(dayNight.mode) // 화면 위쪽에 ☀️/🌙 표시를 바꾸라고 알려요
-    // 낮에는 낮 문제만, 밤에는 밤 문제만 나오게: 떠 있던 문제를 새 시간대 문제로 바꿔요
+    // 낮에는 낮 문제만, 밤에는 밤 문제만 나오게: 떠 있던 문제들을 새 시간대 문제로 바꿔요
     // (침수 미션 중에는 퀴즈를 띄우지 않아요)
-    if (camp && player && pool.length && !flood?.active) spawnMission(playing ? player.object.position : null)
+    if (camp && player && pool.length && !flood?.active) spawnMissions(playing ? player.object.position : null)
   }
 
   // 화면 위쪽 ☀️/🌙 버튼을 눌렀을 때: 낮↔밤을 바로 바꿔요. 낮·밤은 이 버튼으로만 바뀌어요.
@@ -315,7 +350,7 @@ export function createScene(container, events = {}) {
   // 개발 서버(npm run dev)에서만: 브라우저 콘솔에서 __meta 로 캐릭터·문제·낮밤을 만져 볼 수 있어요 (소품 확인용)
   if (import.meta.env.DEV) {
     window.__meta = {
-      camera, controls, setTime,
+      camera, controls, setTime, sirenOn,
       get player() { return player },
       get missions() { return missions },
     }

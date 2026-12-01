@@ -7,7 +7,7 @@
 // 주의: 여기 나오는 시간과 속도는 게임을 위한 값이에요. 실제 홍수가 차오르는 속도가 아니에요.
 import * as THREE from 'three'
 import { pointInRing, distToSegs } from './geo.js'
-import { disposeTree } from './shapes.js'
+import { disposeTree, guideArrow } from './shapes.js'
 import { emojiTexture } from './missions.js'
 
 // ---------- 설정 (게임용 값) ----------
@@ -156,10 +156,7 @@ export function createFlood({ scene, camp, terrain }) {
   icon.scale.set(4, 4, 1)
   icon.position.set(exitPos.x, exitPos.y + 6, exitPos.z)
   // 캐릭터 머리 위 화살표 (출구를 가리켜요)
-  const arrow = new THREE.Group()
-  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.4, 1.2, 4), new THREE.MeshBasicMaterial({ color: 0x3ddc84 }))
-  cone.rotation.x = Math.PI / 2
-  arrow.add(cone)
+  const arrow = guideArrow(0x1fc46b) // 흰 테두리가 있는 초록 화살표 (shapes.js)
   group.add(ring, icon, arrow)
 
   // ---------- 비 ----------
