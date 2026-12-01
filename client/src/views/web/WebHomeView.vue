@@ -27,13 +27,13 @@ const regionText = computed(() => (trip.state.sigungu ? `${shortSido(trip.state.
 const dateText = computed(() => (trip.state.checkIn && trip.state.checkOut ? `${shortLabel(trip.state.checkIn)} – ${shortLabel(trip.state.checkOut)}` : '날짜 선택'))
 const peopleText = computed(() => `성인 ${trip.state.adults}${trip.state.kids ? ` · 아이 ${trip.state.kids}` : ''}`)
 // "내 유형" · "내 유형 맞춤 TOP 5": 로그인했고 1분 진단(지금 질문 전부)을 마친 사람에게만 보인다
-// 답은 앱·웹이 같이 쓰는 stores/survey (이 브라우저에 사용자별 저장). 예전 질문으로 한 답은 안 한 것으로 본다
+// 답은 앱·웹이 같이 쓰는 stores/survey (지금 답은 이 탭, "결과 저장"한 것은 서버). 예전 질문으로 한 답은 안 한 것으로 본다
 const survey = useSurveyStore()
 const savedType = computed(() => {
   const A = survey.answers
   return auth.isLoggedIn && A && isReady(A) ? computeResult(A) : null
 })
-// 저장된 답을 읽는다. 로그인 전에 진단했다면 그 답이 내 것으로 저장된다. 로그아웃하면 savedType 이 null 이 돼 사라진다
+// 로그인했으면 서버에 저장한 결과를 받아 온다 (이 탭에 답이 없으면 그 답을 씀). 로그아웃하면 savedType 이 null 이 돼 사라진다
 watch(() => auth.member?.id, () => survey.load(auth.isLoggedIn), { immediate: true })
 
 // 맞춤 5곳: 앱 탐색의 "내 유형 추천"과 같은 서버 API · 같은 규칙 (잠자리 유형으로 거르고, 해당하면 응급실 가산점 순)
@@ -231,7 +231,7 @@ const showNudge = computed(() => nudgeOpen.value && !guideOpen.value)
           <b>{{ savedType.who }} · {{ savedType.siteName }}</b>
           <span class="muted">보완할 것: {{ savedType.weak.join(' · ') }}</span>
           <span class="mytype-actions">
-            <RouterLink to="/web/survey" class="ghost">진단 결과 다시 보기</RouterLink>
+            <RouterLink to="/web/survey?view=result" class="ghost">진단 결과 다시 보기</RouterLink>
             <RouterLink to="/web/survey" class="solid">다시 진단하기</RouterLink>
           </span>
         </div>

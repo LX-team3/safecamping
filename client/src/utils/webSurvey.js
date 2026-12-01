@@ -224,23 +224,38 @@ export function computeResult(A) {
   }
 }
 
-// ---- 결과 저장 (로그인한 사람만, 이 브라우저에만) ----
-// 서버에 맞는 칸이 없어서 localStorage 에 둔다 → 다른 기기에서는 안 보인다
-const SAVE_KEY = 'web-survey-saved'
-export function saveResult(memberId, A, r) {
-  try {
-    const all = JSON.parse(localStorage.getItem(SAVE_KEY)) || {}
-    all[memberId] = { answers: A, nick: r.type.nick, who: r.who, siteName: r.siteName, weak: r.weak, savedAt: new Date().toISOString() }
-    localStorage.setItem(SAVE_KEY, JSON.stringify(all))
-    return true
-  } catch {
-    return false // 저장소를 못 쓰는 환경
+// ---- 결과 저장 (로그인한 사람만, 서버 GET · PUT /api/member/survey — 저장은 stores/survey.js) ----
+// 서버에 저장하는 결과 요약: 내 정보 "내 유형"에 저장한 그대로 보여 주려고 유형까지 저장한다
+//   (계산 규칙이 나중에 바뀌어도 내가 받은 유형은 그대로. 모양 검사는 서버 survey/SurveyService)
+export function summarizeResult(r) {
+  return {
+    type: r.type.key, nick: r.type.nick, ax: r.type.ax,
+    who: r.who, siteName: r.siteName, weak: r.weak,
+    rules: r.rules.map((x) => x.ax), keywords: r.keywords,
   }
 }
-export function loadSavedResult(memberId) {
+// 저장된 결과의 캐릭터 그림 · 이모지 (내 정보 카드). 모르는 key 면 null
+export function characterOf(key) {
+  const c = CHARACTERS[key]
+  return c ? { img: c.img, emoji: c.emoji, nick: c.nick } : null
+}
+
+// 예전(2026-12-01 전) 브라우저 저장분: 서버 저장으로 바꾸면서 한 번만 서버로 옮기고 지운다 (stores/survey.js 의 load)
+const LEGACY_KEY = 'web-survey-saved'
+export function loadLegacySaved(memberId) {
   try {
-    return (JSON.parse(localStorage.getItem(SAVE_KEY)) || {})[memberId] || null
+    return (JSON.parse(localStorage.getItem(LEGACY_KEY)) || {})[memberId] || null
   } catch {
     return null
+  }
+}
+export function clearLegacySaved(memberId) {
+  try {
+    const all = JSON.parse(localStorage.getItem(LEGACY_KEY)) || {}
+    delete all[memberId]
+    if (Object.keys(all).length) localStorage.setItem(LEGACY_KEY, JSON.stringify(all))
+    else localStorage.removeItem(LEGACY_KEY)
+  } catch {
+    // 저장소를 못 쓰는 환경이면 그냥 둔다
   }
 }

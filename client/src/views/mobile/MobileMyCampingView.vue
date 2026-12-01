@@ -12,11 +12,11 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useMyCampingStore } from '@/stores/myCamping'
+import { useSurveyStore } from '@/stores/survey'
 import { askConfirm } from '@/utils/confirm'
 import { api } from '@/utils/api'
 import { fromIso, labelWithDay, nightsBetween, todayIso } from '@/utils/date'
 import { briefSurveyOf, buildBriefLines, readCheckedIds } from '@/utils/campBrief'
-import { loadSavedResult } from '@/utils/webSurvey'
 import MobileBottomNav from '@/components/mobile/MobileBottomNav.vue'
 import MobileReviewSheet from '@/components/mobile/MobileReviewSheet.vue'
 import { METAVERSE_PATH } from '@/utils/webLinks'
@@ -26,6 +26,8 @@ const DISASTER_PATH = '/app/disaster'
 
 const route = useRoute()
 const auth = useAuthStore()
+// 브리핑의 진단 줄 · AI 요청에 쓰는 진단 (서버에 저장한 결과가 먼저, 없으면 지금 답 — stores/survey.js 의 briefSource)
+const survey = useSurveyStore()
 const myCamping = useMyCampingStore()
 
 const error = ref('')
@@ -75,7 +77,10 @@ const familyCards = computed(() => {
       }
     })
 })
-onMounted(load)
+onMounted(() => {
+  load()
+  survey.load(auth.isLoggedIn) // 서버에 저장한 진단 결과 (브리핑에 씀). 못 받아도 브리핑은 기본 줄로 나온다
+})
 
 // ---- 캠핑 전날 브리핑 (초인종) ----
 const briefOpen = ref({}) // 일정 id → 펼쳤는지
@@ -90,7 +95,7 @@ async function loadAiBrief(p) {
   try {
     result = await api(`/api/member/camp-plans/${p.id}/brief`, {
       method: 'post',
-      body: { survey: briefSurveyOf(loadSavedResult(auth.member?.id)) },
+      body: { survey: briefSurveyOf(survey.briefSource) },
     })
   } catch {
     // 못 받아도 알리지 않는다: 아래 기본 3줄이 그대로 브리핑이 된다
@@ -230,9 +235,9 @@ function briefOf(p, badge, briefable) {
   return {
     briefable,
     briefTitle: isEve(p) ? '내일 캠핑 브리핑' : `캠핑 브리핑 (${badge})`,
-    // 브리핑 줄 (출발 준비 응답이 와야 만들 수 있다). 진단 · 체크 상태는 이 브라우저에 저장된 값, AI 대비 행동은 서버
+    // 브리핑 줄 (출발 준비 응답이 와야 만들 수 있다). 진단은 서버에 저장한 결과, 체크 상태는 이 브라우저, AI 대비 행동은 서버
     brief: briefable && checklist
-      ? buildBriefLines(p, checklist, loadSavedResult(auth.member?.id), readCheckedIds(auth.member?.id, p.id), ai?.result)
+      ? buildBriefLines(p, checklist, survey.briefSource, readCheckedIds(auth.member?.id, p.id), ai?.result)
       : null,
     aiLoading: !!ai?.loading,
     aiUsed: !!ai?.result?.ai,

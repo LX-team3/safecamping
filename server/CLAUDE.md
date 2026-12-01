@@ -12,7 +12,7 @@
 - 패키지 안에 파일을 **바로** 넣는다. 안에 controller/·service/ 같은 하위 폴더를 만들지 않는다
 - 파일 이름으로 역할을 구분한다: `XxxController`, `XxxService`, `XxxMapper`, `XxxRequest`/`XxxResponse`(요청·응답), 그 밖은 모델
 - 여러 기능이 같이 쓰는 설정·응답·예외는 `common`
-- data : DB 연결 전 임시 더미 (`RegionDummyData`). DB 를 연결하면 mapper 로 바꾸고 지운다 (설문은 더미 없이 `survey/SurveyQuestions` + DB)
+- data : DB 연결 전 임시 더미 (`RegionDummyData`). DB 를 연결하면 mapper 로 바꾸고 지운다
 ```
 common/   ApiResponse, InvalidRequestException, GlobalExceptionHandler, SecurityConfig
 member/   # ①-3 로그인 · ①-4 회원가입 (member 테이블). 내 정보 수정·탈퇴도 여기에
@@ -22,7 +22,7 @@ member/   # ①-3 로그인 · ①-4 회원가입 (member 테이블). 내 정보
           MemberDetailsService, KeepLoginRememberMeServices,
           EmergencyContact*(내 정보 · 비상연락처 최대 5명, emergency_contact 테이블),
           Activity*(내 정보 · 여행 취향 최대 3개, member_activity 테이블. 선택지는 ActivityOption)
-survey/   # ② 1분 진단 (3단계 5문항, survey_answer 테이블). 질문은 SurveyQuestions 한곳
+survey/   # ② 1분 진단 결과 저장 (8문항 답 + 결과 유형, survey_answer 테이블 jsonb 두 칸). 질문 · 유형 계산은 화면 utils/webSurvey.js, 서버는 검사 · 저장만 (보기 값 목록은 SurveyService)
 region/   # ③ 지역 찾기
 map/      # ④ 캠핑지도
 saved/    # 저장(목록 탭)·하트(관심 캠핑장 기본 목록)·관심 캠핑장 비교 (saved_list·saved_camp 테이블, 비교 값은 camp·camp_facility·원본 raw.camps)
@@ -61,8 +61,7 @@ score/    # 안전점수 일괄 계산 (화면 없음). 카카오 소요시간(�
 ## API 목록
 | 주소 | 하는 일 |
 |---|---|
-| `GET /api/survey/questions` | 1분 진단 5문항 (새 설계 Survey.dc.html, 3단계). `[{ key, title, type: single·multi·rank, max, exclusive, options: [{ code, label, sub }] }]`. 로그인 없이도 됨 |
-| `GET`·`PUT /api/member/survey` | 내 진단 답 `{ campType, transport, heating[], safetyItems[], facilities[] }` (진단 안 했으면 null). PUT 은 덮어씀, 규칙 틀리면 400. 로그인 필요 (안 한 사람의 답은 브라우저에만) |
+| `GET`·`PUT /api/member/survey` | 내 1분 진단 결과 (화면의 "결과 저장"). GET → `{ answers: { who[], kid, site, season, exp, car, q5, q6, q7 }, result: { type, nick, ax, who, siteName, weak[], rules[], keywords[] }, savedAt }` (저장 안 했으면 null). PUT 본문 `{ answers, result }` → 저장한 값, 덮어씀. 빠진 답 · 없는 보기 · '혼자'+다른 답 · 아이 나이 틀림 · 모르는 캐릭터 400. 로그인 필요 (안 한 사람의 답은 브라우저 탭에만). DB `schema_07.sql` 실행 후 동작. 예전 5문항 `/api/survey/questions` 는 2026-12-01 지움 |
 
 | `GET /api/regions/camp-count?sido=32` | 시·군·구별 캠핑장 수 (더미, `dummy: true`). `sido` 없으면 전국 |
 | `POST /api/trips/check` | 동행·날짜 검사 → 몇 박인지. 날짜는 `"2026-11-05"` 형식 |

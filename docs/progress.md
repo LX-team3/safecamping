@@ -1,5 +1,15 @@
 # 진행 상황
 
+## 2026-12-01 1분 진단 결과 서버 저장 (브랜치 `bgh-tour-photo`, DB `schema_07.sql` 은 사용자가 공용 DB 에 실행)
+- 전에는 결과가 브라우저(localStorage)에만 있어 다른 기기에서 안 보였음 → `survey_answer` 를 `answers` · `result` jsonb 로 바꿔 서버에 저장
+- 서버 `survey/`: `GET`·`PUT /api/member/survey` = `{ answers(8문항), result(type · nick · ax · who · siteName · weak · rules · keywords), savedAt }`. 보기 값 검사는 `SurveyService` (webSurvey.js 와 같은 값). 옛 5문항 `SurveyQuestions` · `/api/survey/questions` 삭제
+- 화면 `stores/survey.js`: `answers`(지금 답, 탭) / `saved`(서버 저장 결과) 분리. 진단을 마치면 지금 답만 바뀌고, **"결과 저장" 버튼을 눌러야 서버 저장** (사용자 결정: 버튼 유지, 유형까지 저장)
+  - 로그인하면 서버 값을 한 번 받아 옴. 예전 브라우저 저장분은 서버가 비어 있을 때 한 번 옮기고 지움
+- 내 정보(웹 · 앱): 저장한 유형을 캐릭터 + 이름으로 보여 주고 "내 유형 보기"(`/web/survey?view=result` · `/app/survey?view=result`, 저장한 답으로 결과 화면) · "다시 진단하기". 저장 전이면 "결과 보고 저장하기"
+- AI 브리핑(앱 내 캠핑)은 `survey.briefSource` (저장한 결과 → 없으면 지금 답)
+- 확인: 서버 `mvnw test` 273개 통과 (테스트가 빈 값 → 500 버그를 잡아 고침), `npm run build` 통과. 서버를 켜고 API 로 로그인 → 저장 전 null → 저장 → 다시 읽기 · 틀린 값 4가지 400(문구 확인) · 로그인 없이 401 · 옛 질문 API 404 확인. 테스트로 `qorlghks` 계정에 결과 한 줄(불멍 너구리) 저장됨
+- **확인 못 함**: 브라우저 화면(결과 저장 버튼 · 내 정보 카드 · 내 유형 보기 · 예전 브라우저 저장분 옮기기)
+
 ## 2026-12-01 웹 내 캠핑: "출발 준비" 이름 · 모임방 버튼 맨 위로 (브랜치 `bgh-tour-photo`)
 - 웹 체크리스트 링크 이름 "안전 점검 체크리스트" → "출발 준비" (내 캠핑 카드 · 모임방 캠핑 카드 · 메뉴 서랍). 체크리스트 화면 자체의 제목은 그대로
 - `WebMyBookingView` 다가오는 캠핑 탭: 모임방 버튼을 맨 아래 → 맨 위(다가오는 캠핑 제목 위)로. 캠핑을 추가해도 밀려 내려가지 않음

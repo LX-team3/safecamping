@@ -13,7 +13,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useSurveyStore } from '@/stores/survey'
 import {
   ALLQ, KID_OPTS, PARTS, answeredCount, campTypeOf, computeResult, emptyAnswers, isReady,
-  needsErBonus, pickAnswer, saveResult,
+  needsErBonus, pickAnswer,
 } from '@/utils/webSurvey'
 
 const auth = useAuthStore()
@@ -36,8 +36,9 @@ onMounted(async () => {
   } catch (e) {
     error.value = e.message
   }
-  if (survey.answers) A.value = { ...emptyAnswers(), ...survey.answers, who: [...survey.answers.who] }
-  // 내 정보의 "결과 다시 보기"(?view=result): 저장된 답으로 결과 화면부터 연다 (뒤로 → 내 정보)
+  // 내 정보의 "내 유형 보기"(?view=result): 서버에 저장한 답으로 결과 화면부터 연다 (뒤로 → 내 정보)
+  const base = route.query.view === 'result' && survey.saved ? survey.saved.answers : survey.answers
+  if (base) A.value = { ...emptyAnswers(), ...base, who: [...base.who] }
   if (route.query.view === 'result' && isReady(A.value)) showResult(false)
 })
 
@@ -65,7 +66,7 @@ let releaseResult = null // 결과로 넘어갈 때 쌓은 뒤로가기 칸 (휴
 let openedAsResult = false // 내 정보에서 결과부터 열었는지 (그러면 뒤로 = 내 정보)
 function submit() {
   if (!ready.value) return
-  survey.save(A.value, auth.isLoggedIn).catch(() => {}) // 로그인했으면 이 브라우저에 사용자별로, 아니면 이 탭에만
+  survey.save(A.value) // 지금 답만 바꾼다 (지도 "내 유형 점수"가 읽음). 서버 저장은 "결과 저장" 버튼
   showResult(true)
 }
 // 결과 화면 열기. stacked: 설문에서 넘어온 경우 휴대폰 뒤로가기 칸을 쌓아 설문으로 돌아가게
@@ -167,9 +168,20 @@ function say(m) {
   clearTimeout(toastTimer)
   toastTimer = setTimeout(() => (toast.value = ''), 2600)
 }
-function save() {
+// "결과 저장": 서버에 답 + 결과 유형을 저장 → 내 정보 "내 유형"에 보이고, 다른 기기(웹)에서도 보인다
+const saving = ref(false)
+async function save() {
   if (!auth.isLoggedIn) return say('로그인하면 결과를 저장할 수 있어요')
-  say(saveResult(auth.member.id, A.value, r.value) ? '결과를 저장했어요 (이 기기에 저장돼요)' : '저장하지 못했어요')
+  if (saving.value) return
+  saving.value = true
+  try {
+    await survey.saveResult(A.value)
+    say('결과를 저장했어요 · 내 정보에서 다시 볼 수 있어요')
+  } catch (e) {
+    say(e.message)
+  } finally {
+    saving.value = false
+  }
 }
 </script>
 
@@ -319,7 +331,7 @@ function save() {
         </div>
 
         <div class="actions">
-          <button type="button" class="save" @click="save">
+          <button type="button" class="save" :disabled="saving" @click="save">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"
               aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z" /></svg>결과 저장
           </button>

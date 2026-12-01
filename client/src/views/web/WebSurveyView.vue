@@ -1,17 +1,18 @@
 <script setup>
 // 웹 1분 진단 (설계 2-1 설문 · 2-2 결과표): 헤더·하단이 없는 한 화면. 질문 8개에 답하면 결과표가 같은 주소에서 바뀐다
 // 질문·유형·점수 계산은 utils/webSurvey.js (설계서 그대로). 추천 캠핑장은 실제 캠핑장 안전점수 순
-import { computed, nextTick, ref, watch } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import WebIllust from '@/components/web/WebIllust.vue'
 import { api } from '@/utils/api'
 import { useAuthStore } from '@/stores/auth'
 import { useSurveyStore } from '@/stores/survey'
-import { ALLQ, KID_OPTS, PARTS, answeredCount, computeResult, emptyAnswers, isReady, loadSavedResult, pickAnswer, saveResult, campTypeOf, needsErBonus } from '@/utils/webSurvey'
+import { ALLQ, KID_OPTS, PARTS, answeredCount, computeResult, emptyAnswers, isReady, pickAnswer, campTypeOf, needsErBonus } from '@/utils/webSurvey'
 import '@/styles/tokens-web.css'
 
 const auth = useAuthStore()
 const router = useRouter()
+const route = useRoute()
 const survey = useSurveyStore() // 앱과 같은 진단 저장소 → 지도(웹·앱 탐색)의 "내 유형 점수"가 이 답을 읽는다
 const step = ref('survey') // survey | result
 const A = ref(emptyAnswers())
@@ -34,10 +35,27 @@ const more = ref(false)
 const openRule = ref(null)
 const checked = ref({})
 
+// 처음 열 때: 로그인했으면 서버에 저장한 결과를 받아 오고, 지금 답(또는 저장한 답)을 채워 둔다 → 다시 진단할 때 바꿀 것만 고치면 된다
+// 내 정보 · 메뉴의 "내 유형 보기"(?view=result): 서버에 저장한 답으로 결과 화면부터 연다 (뒤로 → 들어온 화면)
+let openedAsResult = false
+onMounted(async () => {
+  await survey.load(auth.isLoggedIn)
+  const base = route.query.view === 'result' && survey.saved ? survey.saved.answers : survey.answers
+  if (base) A.value = { ...emptyAnswers(), ...base, who: [...base.who] }
+  if (route.query.view === 'result' && isReady(A.value)) {
+    openedAsResult = true
+    showResult()
+  }
+})
+
 async function submit() {
   if (!ready.value) return
+  survey.save(A.value) // 지금 답만 바꾼다 (지도 "내 유형 점수"가 읽음). 서버 저장은 아래 "결과 저장" 버튼
+  openedAsResult = false
+  showResult()
+}
+function showResult() {
   r.value = computeResult(A.value)
-  survey.save(A.value, auth.isLoggedIn) // 로그인했으면 이 브라우저에 사용자별로, 아니면 이 탭에만 (stores/survey.js)
   openRule.value = r.value.rules[0]?.ax ?? null
   checked.value = {}
   tab.value = 'recs'
@@ -46,6 +64,7 @@ async function submit() {
   loadCamps(campTypeOf(A.value))
 }
 function restart() {
+  openedAsResult = false // "다시 진단하기"를 누르면 설문으로 (그 뒤 뒤로 → 결과가 아니라 설문 → 들어온 화면)
   camps.value = [] // 다시 진단하면 새 답으로 추천을 다시 받는다
   campsLoaded.value = false
   more.value = false
@@ -58,7 +77,7 @@ function restart() {
 // 왼쪽 위 뒤로 버튼: 헤더가 없는 화면이라 전체 화면(F11)에서는 브라우저 뒤로가기가 안 보인다
 //   결과표 → 설문으로 (고른 답 그대로), 설문 → 들어온 화면으로 (주소로 바로 들어왔으면 메인)
 function goBack() {
-  if (step.value === 'result') return restart()
+  if (step.value === 'result' && !openedAsResult) return restart()
   if (window.history.state?.back) router.back()
   else router.push('/web')
 }
@@ -143,11 +162,22 @@ function say(m) {
   clearTimeout(toastTimer)
   toastTimer = setTimeout(() => (toast.value = ''), 2600)
 }
-function save() {
+// "결과 저장": 서버에 답 + 결과 유형을 저장 → 내 정보 "내 유형"에 보이고, 다른 기기에서도 보인다
+const saving = ref(false)
+async function save() {
   if (!auth.isLoggedIn) return say('로그인하면 결과를 저장할 수 있어요')
-  say(saveResult(auth.member.id, A.value, r.value) ? '결과를 저장했어요 (이 브라우저에 저장돼요)' : '저장하지 못했어요')
+  if (saving.value) return
+  saving.value = true
+  try {
+    await survey.saveResult(A.value)
+    say('결과를 저장했어요 · 내 정보에서 다시 볼 수 있어요')
+  } catch (e) {
+    say(e.message)
+  } finally {
+    saving.value = false
+  }
 }
-const hadSaved = computed(() => auth.isLoggedIn && !!loadSavedResult(auth.member.id))
+const hadSaved = computed(() => auth.isLoggedIn && !!survey.saved)
 const TABS = [['recs', '캠핑장 고르기'], ['rules', '조심할 것'], ['check', '대비할 것']]
 // 대비할 것: 내 유형에 특히 중요한 항목(must)을 위로 올린다 (같은 무리 안에서는 원래 순서 유지)
 const mustFirst = (list) => [...list.filter((c) => c.must), ...list.filter((c) => !c.must)]
@@ -166,7 +196,7 @@ const mustFirst = (list) => [...list.filter((c) => c.must), ...list.filter((c) =
           <span class="pill">1분 안전 진단</span>
           <h1>나의 캠핑 안전 유형 알아보기</h1>
           <p>{{ ALLQ.length }}문항 · 약 1분이면 내가 놓치기 쉬운 안전과 맞는 캠핑장을 알려 드려요</p>
-          <p v-if="hadSaved" class="again">저장한 결과가 있어요 · 다시 진단하면 새 결과로 바뀌어요</p>
+          <p v-if="hadSaved" class="again">저장한 결과가 있어요 · 새 결과는 '결과 저장'을 눌러야 바뀌어요</p>
         </div>
         <WebIllust />
       </div>
@@ -326,7 +356,7 @@ const mustFirst = (list) => [...list.filter((c) => c.must), ...list.filter((c) =
           </div>
 
           <div class="actions">
-            <button type="button" class="save" @click="save">
+            <button type="button" class="save" :disabled="saving" @click="save">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z" /></svg>결과 저장
             </button>
             <RouterLink to="/web/explore" class="go">안전지도에서 확인하기

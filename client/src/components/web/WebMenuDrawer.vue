@@ -50,7 +50,7 @@ async function logout() {
         <RouterLink to="/web/my-booking" class="row strong" @click="emit('close')"><span>내 캠핑</span><i class="arrow"></i></RouterLink>
         <RouterLink to="/web/my-info" class="row" @click="emit('close')"><span>내 정보</span><i class="arrow"></i></RouterLink>
         <RouterLink to="/web/saved" class="row"><span>찜한 캠핑장</span><i class="arrow"></i></RouterLink>
-        <RouterLink to="/web/survey" class="row"><span>내 캠핑 유형</span><span class="sub">저장된 검사 결과 ›</span></RouterLink>
+        <RouterLink to="/web/survey?view=result" class="row"><span>내 캠핑 유형</span><span class="sub">저장된 검사 결과 ›</span></RouterLink>
 
         <span class="badge">안전</span>
         <RouterLink to="/web/family" class="row" @click="emit('close')"><span>모임방</span><span class="sub">일행과 일정 · 모일 곳 공유 ›</span></RouterLink>

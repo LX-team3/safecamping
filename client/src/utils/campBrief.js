@@ -61,7 +61,7 @@ function checklistLine(c, checkedIds) {
 }
 
 // ---- AI 대비 행동 (POST /api/member/camp-plans/{id}/brief, 서버 brief/) ----
-// 서버에 보낼 진단 요약. 웹 진단 결과는 서버 DB 에 칸이 없어 이 브라우저(loadSavedResult)에만 있다 → 요청에 담아 보낸다
+// 서버에 보낼 진단 요약 { who[], kid, site, weak[] }. savedSurvey = stores/survey.js 의 briefSource ({ answers, weak }: 서버에 저장한 결과, 없으면 지금 답)
 // 진단을 안 했으면 null (서버는 일정 · 날씨만으로 만든다)
 export function briefSurveyOf(savedSurvey) {
   const A = savedSurvey?.answers
@@ -75,7 +75,7 @@ function aiLine(l, i) {
   return { key: `ai-${i}`, label: '대비', text: l.text, source }
 }
 
-// plan: 내 캠핑 일정, checklist: 출발 준비 응답, savedSurvey: loadSavedResult() 값(없으면 null)
+// plan: 내 캠핑 일정, checklist: 출발 준비 응답, savedSurvey: stores/survey.js 의 briefSource (없으면 null)
 // ai: 서버 브리핑 응답(없거나 ai=false 면 지금의 3줄 그대로)
 //   AI 가 있으면 진단 줄 자리에 대비 행동 줄들이 들어간다 (AI 가 진단의 조심할 분야를 반영해 행동을 고르므로)
 //   특보 · 날씨 줄과 준비물 줄은 AI 가 아니라 여기서 서버 값으로 만든다 → 숫자는 기상청 값 그대로
