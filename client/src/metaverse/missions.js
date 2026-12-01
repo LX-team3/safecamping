@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { pointInRing, pointAlong, nearestOnSegs, hitsCollider } from './geo.js'
-import { disposeTree } from './shapes.js'
+import { disposeTree, guideArrow } from './shapes.js'
 import { createProp } from './props.js'
 
 const TRIGGER_DIST = 4 // 이 거리(m) 안에 들어가면 퀴즈가 열려요
@@ -62,9 +62,17 @@ function tryAnchor(anchor, camp) {
   }
   // { "parked": true } → 주차된 차(buildings 레이어의 type: car) 한 대를 무작위로 골라요.
   // actor에 그 차를 담아 두면, 캐릭터가 다가올 때 차가 뒤로 살짝 움직여요 (아래 createMissions의 backUp)
+  // { "parked": true, "near": "office" } → 그 건물(관리동) 옆 주차장의 차만 골라요.
+  //   건물에서 within(m, 안 적으면 30) 안에 있는 차만 써요. 건물과 차 위치는 QGIS buildings 레이어에서 와요
   if (anchor.parked) {
-    const cars = kids.filter((k) => k.userData.building && k.userData.type === 'car'
+    let cars = kids.filter((k) => k.userData.building && k.userData.type === 'car'
       && (!camp.ring || pointInRing(k.position.x, k.position.z, camp.ring)))
+    if (anchor.near) {
+      const home = kids.find((k) => k.userData.building && k.userData.type === anchor.near)
+      if (!home) return null
+      const within = anchor.within ?? 30
+      cars = cars.filter((k) => Math.hypot(k.position.x - home.position.x, k.position.z - home.position.z) <= within)
+    }
     if (!cars.length) return null
     const car = cars[Math.floor(Math.random() * cars.length)]
     return { x: car.position.x, z: car.position.z, actor: car }
@@ -314,10 +322,7 @@ export function createMissions({ scene, camp, terrain, missions, positions = [],
   }
 
   // 캐릭터 머리 위 화살표 (가장 가까운 미션을 가리켜요)
-  const arrow = new THREE.Group()
-  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1, 4), new THREE.MeshBasicMaterial({ color: 0xff5a36 }))
-  cone.rotation.x = Math.PI / 2 // 뾰족한 쪽이 +z를 향하게
-  arrow.add(cone)
+  const arrow = guideArrow(0xff3b1f) // 흰 테두리가 있는 빨간 화살표 (shapes.js)
   scene.add(arrow)
 
   let open = null // 지금 열려 있는 미션

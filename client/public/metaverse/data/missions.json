@@ -14,7 +14,7 @@
   {
     "id": "c-d-parking", "audience": "child", "time": "day", "place": "parking", "icon": "🚗",
     "title": "주차장에서 차가 뒤로 와요",
-    "anchor": [{ "parked": true }, { "row": "P", "no": 5 }],
+    "anchor": [{ "parked": true, "near": "office" }, { "row": "P", "no": 5 }],
     "situation": "엄마 아빠가 짐을 내리는 동안, 나는 주차장에서 뛰어다니고 있어요. 옆 차가 뒤로 움직이기 시작했어요.",
     "question": "어떻게 해야 할까요?",
     "choices": ["차 뒤에 숨는다", "차 뒤에 있지 않고 어른 손을 꼭 잡는다", "운전하는 사람이 날 볼 거라 괜찮다", "차 사이로 빨리 뛰어간다"],
@@ -132,7 +132,7 @@
     "explain": "불 옆에서 뛰다 넘어지면 큰 화상을 입을 수 있어요. 불 근처에서는 천천히 걷고, 놀이는 불에서 멀리 떨어진 곳에서 해요."
   },
   {
-    "id": "c-n-throw", "audience": "child", "time": "night", "place": "fire", "icon": "🪵",
+    "id": "c-n-throw", "audience": "child", "time": "night", "place": "fire", "icon": "🚯",
     "title": "모닥불에 던져 넣기",
     "anchor": { "row": "B", "no": 1 },
     "prop": "campfire_litter",

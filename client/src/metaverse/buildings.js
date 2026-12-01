@@ -57,7 +57,10 @@ function makeOffice(ring, toward) {
   const F2 = 3.2
   const concrete = 0xbdb9b2
   const glass = new THREE.MeshStandardMaterial({ color: 0x9cc8e0, transparent: true, opacity: 0.75, roughness: 0.1, metalness: 0.3 })
-  const rail = new THREE.MeshStandardMaterial({ color: 0xd6eef8, transparent: true, opacity: 0.25, side: THREE.DoubleSide })
+  // 유리 난간은 옆면만 그려요. [뚜껑(위·아래 면), 옆면] 순서로 재질을 주면 뚜껑은 안 그려져요.
+  // 난간 아래 뚜껑이 지붕 윗면과 똑같은 높이에 겹쳐서, 두 면이 서로 앞에 나오려고 다투느라 지붕이 반짝거렸어요
+  const railSide = new THREE.MeshStandardMaterial({ color: 0xd6eef8, transparent: true, opacity: 0.25, side: THREE.DoubleSide })
+  const rail = [new THREE.MeshBasicMaterial({ visible: false }), railSide]
 
   g.add(extrudeTex(ring, F1, stripeTexture('#3d4247', '#2c3035', 0.35)))           // 1층 짙은 벽돌
   const slab1 = extrude(scaleRing(ring, 1.04), 0.6, concrete)                         // 1층 위 콘크리트 판
