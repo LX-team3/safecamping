@@ -113,31 +113,6 @@ export function scaleRing(ring, k) {
   return ring.map(([x, z]) => [x * k, z * k])
 }
 
-// ---------- 길 안내 화살표 ----------
-// 캐릭터 머리 위에 눕혀서 띄우는 납작한 화살표(➡ 모양). 뾰족한 쪽이 +z를 향해요.
-// 퀴즈 안내(missions.js)와 대피 안내(flood.js)가 같이 써요.
-// 잘 보이게 하려고: ① 몸통이 있는 화살표 모양 ② 흰 테두리 ③ 나무·텐트에 가려도 항상 위에 그리기(depthTest: false)
-function arrowPart(margin, thick, color, order) {
-  const m = margin
-  // [좌우, 앞뒤] 좌표. 앞(+)이 뾰족한 쪽. margin만큼 바깥으로 키우면 테두리가 돼요
-  const pts = [
-    [0, 1.0 + m * 1.8], [0.62 + m * 1.8, 0.1 - m], [0.24 + m, 0.1 - m], [0.24 + m, -0.85 - m],
-    [-0.24 - m, -0.85 - m], [-0.24 - m, 0.1 - m], [-0.62 - m * 1.8, 0.1 - m],
-  ]
-  const geo = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y))), { depth: thick, bevelEnabled: false })
-  geo.rotateX(Math.PI / 2)      // 세워진 모양을 눕혀요 (앞쪽이 +z가 됨)
-  geo.translate(0, thick / 2, 0) // 두께의 가운데가 기준 높이에 오게
-  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, depthTest: false }))
-  mesh.renderOrder = order // 숫자가 큰 것을 나중에(위에) 그려요
-  return mesh
-}
-export function guideArrow(color) {
-  const g = new THREE.Group()
-  g.add(arrowPart(0.1, 0.12, 0xffffff, 20)) // 흰 테두리 (조금 크고 얇게)
-  g.add(arrowPart(0, 0.24, color, 21))      // 색 화살표
-  return g
-}
-
 // ---------- 선으로 만드는 띠 ----------
 // 선을 일정 간격(step m)으로 촘촘하게
 export function densify(pts, step) {

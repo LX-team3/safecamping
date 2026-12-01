@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { pointInRing, pointAlong, nearestOnSegs, hitsCollider } from './geo.js'
-import { disposeTree, guideArrow } from './shapes.js'
+import { disposeTree } from './shapes.js'
 import { createProp } from './props.js'
 
 const TRIGGER_DIST = 4 // 이 거리(m) 안에 들어가면 퀴즈가 열려요
@@ -321,14 +321,10 @@ export function createMissions({ scene, camp, terrain, missions, positions = [],
     b.off = 0
   }
 
-  // 캐릭터 머리 위 화살표 (가장 가까운 미션을 가리켜요)
-  const arrow = guideArrow(0xff3b1f) // 흰 테두리가 있는 빨간 화살표 (shapes.js)
-  scene.add(arrow)
-
   let open = null // 지금 열려 있는 미션
   let time = 0
 
-  // 매 프레임: 아이콘 움직이기, 화살표 돌리기, 가까이 왔는지 확인
+  // 매 프레임: 아이콘 움직이기, 가까이 왔는지 확인
   // 새로 도착한 미션이 있으면 돌려줘요
   function update(dt, playerPos) {
     time += dt
@@ -344,10 +340,7 @@ export function createMissions({ scene, camp, terrain, missions, positions = [],
       m.icon.position.y = m.pos.y + 5 + Math.sin(time * 2) * 0.3
       if (!m.done) m.ring.scale.setScalar(1 + Math.sin(time * 4) * 0.08)
     }
-    if (!playerPos) {
-      arrow.visible = false
-      return null
-    }
+    if (!playerPos) return null
     for (const m of list) if (m.backUp) updateBackUp(m.backUp, dt, playerPos)
 
     // 가장 가까운 남은 미션
@@ -357,12 +350,6 @@ export function createMissions({ scene, camp, terrain, missions, positions = [],
       if (m.done) continue
       const d = Math.hypot(m.pos.x - playerPos.x, m.pos.z - playerPos.z)
       if (d < best) { best = d; near = m }
-    }
-
-    arrow.visible = !!near && !open
-    if (near) {
-      arrow.position.set(playerPos.x, playerPos.y + 2.4, playerPos.z)
-      arrow.rotation.y = Math.atan2(near.pos.x - playerPos.x, near.pos.z - playerPos.z)
     }
 
     if (near && !open && best < TRIGGER_DIST) {
@@ -387,9 +374,8 @@ export function createMissions({ scene, camp, terrain, missions, positions = [],
 
   // 화면에서 빼고, 쓰던 그래픽 메모리도 돌려줘요 ("다시 하기" 때 새 문제로 바꿀 때 불러요)
   function dispose() {
-    scene.remove(group, arrow, propGroup)
+    scene.remove(group, propGroup)
     disposeTree(group)
-    disposeTree(arrow)
     for (const p of props) p.dispose()
     for (const m of list) if (m.backUp) resetBackUp(m.backUp) // 뒤로 나와 있던 차를 제자리로
   }

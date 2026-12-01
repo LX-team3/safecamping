@@ -425,6 +425,7 @@ function drink(ctx) {
 // 의자를 뒤로 까딱까딱
 function rockingChair(ctx) {
   const chair = campChair(ctx.g, 0, 0, 0xe53935)
+  chair.name = 'rocking_chair' // 의자 균형잡기 미니게임(chairgame.js)이 이 이름으로 의자를 찾아요
   ctx.anim.push((t) => { chair.rotation.x = -0.22 - Math.sin(t * 2.2) * 0.14 }) // 뒷다리를 축으로 뒤로 넘어갈 듯
 }
 

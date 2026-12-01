@@ -267,7 +267,7 @@ export async function buildCampsite(terrain) {
 
   // 9) 달리는 자동차 (car_routes 레이어의 선을 따라가요)
   //    작은 나무를 다 심은 뒤에 만들어요 (차의 충돌 상자 때문에 나무가 빠지지 않게)
-  const cars = buildCars(carRoutes, toWorld, heightAt, group, colliders)
+  const cars = buildCars(carRoutes, toWorld, heightAt, group, colliders, terrain.floor) // terrain.floor: 도로가 깔린 높이
 
   // 매 프레임 움직일 것들 (물결, 분수, 자동차)
   // who: 캐릭터 위치 (차가 캐릭터를 보고 멈추는 데 써요)
