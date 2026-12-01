@@ -203,7 +203,7 @@ async function loadRoutes(lat, lng, no) {
 const routeOf = (f) => nearRoutes.value.find((r) => r.facilityId === f.id && r.ok)
 const minOf = (f) => routeOf(f)?.durationMin ?? driveMinOf(f.distanceKm)
 const kmOf = (f) => routeOf(f)?.distanceKm ?? f.distanceKm
-// 시간 색 · 골든타임: 서버 common/DriveTone 과 같은 기준 (10분 이하 safe)
+// 시간 색 · "가까워요" 표시: 서버 common/DriveTone 과 같은 기준 (10분 이하 safe). 예전 "골든타임 안"은 의학 기준처럼 읽혀서 바꿈 (2026-12-01)
 const toneOf = (f) => (minOf(f) <= 10 ? 'safe' : 'caution')
 const routeNote = computed(() => {
   if (routeState.value === 'loading') return '차로 가는 시간을 확인하는 중이에요...'
@@ -565,7 +565,7 @@ const parcelLine = computed(() =>
                       <b class="no">{{ i + 1 }}</b>
                       <span class="name">{{ f.type === 'er' ? `응급실 (${f.name})` : f.name }}</span>
                       <span class="dist">{{ routeOf(f) ? '' : '직선 ' }}{{ kmOf(f) }}km</span>
-                      <span class="drive" :class="toneOf(f)">약 {{ minOf(f) }}분<small v-if="toneOf(f) === 'safe'" class="golden">골든타임</small></span>
+                      <span class="drive" :class="toneOf(f)">약 {{ minOf(f) }}분<small v-if="toneOf(f) === 'safe'" class="golden">가까워요</small></span>
                       <span class="arrow" aria-hidden="true">›</span>
                     </RouterLink>
                   </li>
@@ -1003,7 +1003,7 @@ h2 {
 .facility-rows .drive.safe {
   color: var(--color-green);
 }
-/* 10분 이하: 골든타임 (캠핑장 상세와 같은 기준) */
+/* 10분 이하: "가까워요" (캠핑장 상세와 같은 기준) */
 .facility-rows .golden {
   padding: 0 5px;
   border-radius: 999px;

@@ -286,7 +286,7 @@ const openFacility = (f) => router.push(`/web/facilities/${f.id}?camp=${props.ca
               <button type="button" class="fhead" :aria-pressed="focusKey === String(f.id)" @click="emit('focus', focusKey === String(f.id) ? null : String(f.id))">
                 <span class="ficon" :style="{ background: colorOf(f.type) }">{{ facilities.indexOf(f) + 1 }}</span>
                 <span class="fname"><b>{{ nameOf(f) }}</b><span>{{ FACILITY_LABEL[f.type] }} · {{ kmOf(f) }}km</span></span>
-                <span class="ftime"><b :class="f.tone">약 {{ minOf(f) }}분</b><span v-if="f.tone === 'safe'" class="golden">골든타임 안</span></span>
+                <span class="ftime"><b :class="f.tone">약 {{ minOf(f) }}분</b><span v-if="f.tone === 'safe'" class="golden">가까워요</span></span>
               </button>
               <div v-if="focusKey === String(f.id)" class="fbtns">
                 <button type="button" @click="openFacility(f)">시설 상세 ›</button>

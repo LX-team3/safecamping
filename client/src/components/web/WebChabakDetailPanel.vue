@@ -6,7 +6,7 @@
 //   GET /api/chabak/score?lat=&lng=       안전점수 (직선거리 기준 — 캠핑장 점수와 기준이 다름, server/CLAUDE.md)
 //   GET /api/chabak/facilities?lat=&lng=  종류별 가까운 시설 3곳
 //   GET /api/chabak/routes?lat=&lng=      종류별 가장 가까운 시설까지 카카오 자동차 경로 (캠핑장 경로와 같은 모양)
-//     → "가까운 안전 시설"을 캠핑장 상세의 "주변 안전시설"처럼: 차로 n분 · 골든타임 · 누르면 지도에 도로 경로
+//     → "가까운 안전 시설"을 캠핑장 상세의 "주변 안전시설"처럼: 차로 n분 · 가까워요(10분 이하) · 누르면 지도에 도로 경로
 // 저장(하트)은 없다: 차박 후보지는 캠핑장 표(camp)에 없어 저장 목록(saved_camp)에 담을 수 없음 (사용자 결정)
 // 내 캠핑에 일정 등록: 웹 캠핑장 상세와 같은 시트. 등록 야영장은 campId 로, 후보지 · 찍은 자리는 위치(lat·lng)로 저장
 //   POST /api/member/camp-plans (stores/myCamping.add) — 차박 자리 일정도 출발 준비 체크리스트가 된다
@@ -119,7 +119,7 @@ const nearest = computed(() =>
 const routeOf = (f) => routes.value.find((r) => r.facilityId === f.id && r.ok)
 const minOf = (f) => routeOf(f)?.durationMin ?? driveMinOf(f.distanceKm)
 const kmOf = (f) => routeOf(f)?.distanceKm ?? f.distanceKm
-// 시간 색 · 골든타임: 서버 common/DriveTone 과 같은 기준 (10분 이하 safe) — 캠핑장 상세의 tone 과 같게
+// 시간 색 · "가까워요" 표시: 서버 common/DriveTone 과 같은 기준 (10분 이하 safe). 예전 "골든타임 안"은 의학 기준처럼 읽혀서 바꿈 (2026-12-01) — 캠핑장 상세의 tone 과 같게
 const toneOf = (f) => (minOf(f) <= 10 ? 'safe' : 'caution')
 const anyKakao = computed(() => nearest.value.some((f) => routeOf(f)))
 const erRoute = computed(() => { const er = nearest.value.find((f) => f.type === 'er'); return er ? routeOf(er) : null })
@@ -285,7 +285,7 @@ async function savePlan() {
           </dl>
         </section>
 
-        <!-- 가까운 안전 시설: 캠핑장 상세 "주변 안전시설"과 같은 모양 (차로 n분 · 골든타임 · 누르면 지도에 도로 경로 · 길찾기) -->
+        <!-- 가까운 안전 시설: 캠핑장 상세 "주변 안전시설"과 같은 모양 (차로 n분 · 가까워요(10분 이하) · 누르면 지도에 도로 경로 · 길찾기) -->
         <section v-if="nearest.length" class="sec">
           <div class="sec-head">
             <h3>가까운 안전 시설</h3>
@@ -299,7 +299,7 @@ async function savePlan() {
               <button type="button" class="rhead" :aria-pressed="focusKey === String(f.id)" @click="toggleFocus(f)">
                 <span class="ricon" :style="{ background: colorOf(f.type) }">{{ i + 1 }}</span>
                 <span class="rname"><b>{{ f.name }}</b><span>{{ FACILITY_LABEL[f.type] || f.type }} · {{ routeOf(f) ? '' : '직선 ' }}{{ kmOf(f) }}km</span></span>
-                <span class="rtime"><b :class="toneOf(f)">약 {{ minOf(f) }}분</b><span v-if="toneOf(f) === 'safe'" class="golden">골든타임 안</span></span>
+                <span class="rtime"><b :class="toneOf(f)">약 {{ minOf(f) }}분</b><span v-if="toneOf(f) === 'safe'" class="golden">가까워요</span></span>
               </button>
               <!-- 시설 상세 화면은 캠핑장 기준이라 차박 자리에서는 길찾기만 -->
               <div v-if="focusKey === String(f.id)" class="rbtns">
