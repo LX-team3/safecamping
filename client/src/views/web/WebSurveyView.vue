@@ -1,7 +1,7 @@
 <script setup>
 // 웹 1분 진단 (설계 2-1 설문 · 2-2 결과표): 헤더·하단이 없는 한 화면. 질문 8개에 답하면 결과표가 같은 주소에서 바뀐다
 // 질문·유형·점수 계산은 utils/webSurvey.js (설계서 그대로). 추천 캠핑장은 실제 캠핑장 안전점수 순
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import WebIllust from '@/components/web/WebIllust.vue'
 import { api } from '@/utils/api'
@@ -109,9 +109,30 @@ watch(r, () => {
   tipIdx.value = 0
   tapped.value = false
 })
+// 동물마다 색: 이름 · 행동 말풍선 · ⚠ 꼬리표 · 위 "화재" 글씨에 쓴다 (--tc). 새 색을 만들지 않고 tokens-web.css 에 있는 색에서 골랐다
+const TYPE_COLOR = {
+  raccoon: '--web-terracotta',   // 불멍 너구리: 모닥불 주황
+  squirrel: '--web-prep',        // 낙엽 다람쥐: 마른 낙엽 황갈색
+  bear: '--web-fac-pharmacy',    // 이불 속 곰: 포근한 보라 (남색은 오리 파랑과 겹쳐서 바꿈)
+  turtle: '--web-grade-safe',    // 등껍질 거북이: 등껍질 청록
+  ducks: '--web-link-blue',      // 꼬마 오리 가족: 물빛 파랑
+  frog: '--web-grade-caution',   // 장마 개구리: 개구리 올리브 초록
+}
+const typeColor = computed(() => (r.value ? `var(${TYPE_COLOR[r.value.type.key] || '--web-terracotta'})` : null))
 // 추천 기준 한 줄 (실제로 고른 방식 그대로): 내 유형 점수(응급실 가산점)를 썼으면 그걸 포함한 순
 const recWhy = '안전점수 높은 순으로 추천' // 내 유형 점수(응급실 가산점)를 켰으면 그 점수를 포함한 순
 const shownCamps = computed(() => camps.value.slice(0, more.value ? 5 : 3))
+
+// 유형 카드 오른쪽 "꼭 조심할 것"을 누르면: "조심할 것" 탭으로 바꾸고 그 카드를 펼친 뒤, 화면을 그 카드까지 내린다
+// (탭이 바뀐 뒤에야 카드가 그려지므로 nextTick 뒤에 찾는다)
+function goRule(ax) {
+  tab.value = 'rules'
+  openRule.value = ax
+  nextTick(() => {
+    const el = [...document.querySelectorAll('.rule')].find((n) => n.dataset.ax === ax)
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  })
+}
 
 // ---- 체크리스트 ----
 const toggleCheck = (id) => (checked.value = { ...checked.value, [id]: !checked.value[id] })
@@ -133,7 +154,7 @@ const mustFirst = (list) => [...list.filter((c) => c.must), ...list.filter((c) =
 </script>
 
 <template>
-  <div class="survey">
+  <div class="survey" :style="typeColor ? { '--tc': typeColor } : null">
     <button type="button" class="backbtn" :aria-label="step === 'result' ? '설문으로 돌아가기' : '뒤로'" @click="goBack">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6" /></svg>뒤로
@@ -189,7 +210,7 @@ const mustFirst = (list) => [...list.filter((c) => c.must), ...list.filter((c) =
           <span class="pill">1분 진단 결과</span>
           <h1>나의 캠핑 안전 유형</h1>
           <!-- 유형 = 조심할 것 1위 분야의 캐릭터 (utils/webSurvey.js 의 CHARACTERS) -->
-          <p class="res"><b :class="`c-${r.type.color}`">{{ r.type.ax }}</b>를 가장 조심해야 하는 <b>‘{{ r.type.nick }}’</b> 유형이에요</p>
+          <p class="res"><b class="tc">{{ r.type.ax }}</b>를 가장 조심해야 하는 <b>‘{{ r.type.nick }}’</b> 유형이에요</p>
         </div>
         <WebIllust />
       </div>
@@ -197,23 +218,35 @@ const mustFirst = (list) => [...list.filter((c) => c.must), ...list.filter((c) =
         <div class="rwrap">
           <!-- 유형 카드 -->
           <div class="tcard">
-            <!-- 시안 배치: 위쪽 양옆에 말풍선 두 개(왼쪽 = 성격, 오른쪽 = 지켜야 할 행동), 가운데 캐릭터, 그 아래 이름,
-                 오른쪽 아래에 ⚠ 주의 꼬리표와 해시태그. 좁은 화면에서는 세로로 쌓는다 -->
+            <!-- 배치: 왼쪽 캐릭터(아래 이름) → 가운데 말풍선 두 개(위 = 지켜야 할 행동, 아래 = 성격)와 ⚠ 꼬리표·해시태그
+                 → 오른쪽 "꼭 조심할 것" 목록 (누르면 아래 "조심할 것" 탭의 그 카드를 펼쳐 보여 준다)
+                 조심할 것이 두 번째 탭에 숨어 바로 안 보인다는 지적이 있어서 첫 화면에 꺼내 뒀다. 좁은 화면에서는 세로로 쌓는다 -->
             <div class="tinfo char">
-              <p class="bubble b-trait" :class="`tint-${r.type.color}`">{{ r.type.trait }}</p>
-              <!-- 캐릭터를 누르면: 젤리처럼 눌렸다 출렁 + 오른쪽 말풍선이 다음 안전 팁으로 바뀌며 다시 뿅 -->
+              <!-- 캐릭터를 누르면: 젤리처럼 눌렸다 출렁 + 위 말풍선이 다음 안전 팁으로 바뀌며 다시 뿅 -->
               <button type="button" class="face" :class="{ jump: jumping }" :aria-label="`${r.type.nick} 누르면 다음 안전 팁`"
                 @click="nextTip" @animationend="onFaceAnimEnd">
                 <img v-if="!imgFailed" :src="r.type.img" alt="" width="220" height="220" @error="imgFailed = true" />
                 <span v-else aria-hidden="true">{{ r.type.emoji }}</span>
               </button>
-              <p :key="tipIdx" class="bubble b-act" :class="[`fill-${r.type.color}`, { again: tipIdx > 0 || tapped }]" aria-live="polite">{{ r.type.tips[tipIdx] }}</p>
-              <h2 class="cname" :class="`c-${r.type.color}`">{{ r.type.nick }}<small v-if="!tapped" class="tap-hint">캐릭터를 눌러 보세요</small></h2>
+              <p :key="tipIdx" class="bubble b-act" :class="{ again: tipIdx > 0 || tapped }" aria-live="polite">{{ r.type.tips[tipIdx] }}</p>
+              <p class="bubble b-trait">{{ r.type.trait }}</p>
+              <h2 class="cname tc">{{ r.type.nick }}<small v-if="!tapped" class="tap-hint">캐릭터를 눌러 보세요</small></h2>
+              <!-- ⚠ 주의 꼬리표는 뺐다: 맨 위 "○○를 가장 조심해야 하는" 문장과 같은 말이라서 (글자 줄이기) -->
               <div class="meta">
-                <span class="risk" :class="`bg-${r.type.color}`">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20zM12 10v4M12 17h.01" /></svg>{{ r.type.risk }}
-                </span>
                 <div class="kws"><span v-for="k in r.keywords" :key="k">{{ k }}</span></div>
+              </div>
+              <div class="warn">
+                <!-- 제목: 동물 색 경고 아이콘 + 꼭 조심할 것 (가운데 정렬) -->
+                <div class="wh">
+                  <span class="wh-ic" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20zM12 10v4M12 17h.01" /></svg></span>
+                  <b>꼭 조심할 것</b>
+                </div>
+                <button v-for="ru in r.rules" :key="ru.ax" type="button" class="wbtn" @click="goRule(ru.ax)">
+                  <span class="wemoji" aria-hidden="true">{{ ru.emoji }}</span>
+                  <!-- 제목만 (#오토캠핑 같은 작은 글은 왼쪽 해시태그와 겹쳐서 뺐다) -->
+                  <span class="wt">{{ ru.title }}</span>
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
+                </button>
               </div>
             </div>
           </div>
@@ -229,7 +262,7 @@ const mustFirst = (list) => [...list.filter((c) => c.must), ...list.filter((c) =
             <!-- 조심할 것 -->
             <section v-if="tab === 'rules'" class="panel">
               <div class="ph"><h3>이것부터 조심하세요</h3></div>
-              <div v-for="ru in r.rules" :key="ru.ax" class="rule">
+              <div v-for="ru in r.rules" :key="ru.ax" class="rule" :data-ax="ru.ax">
                 <button type="button" class="rbtn" :aria-expanded="openRule === ru.ax" @click="openRule = openRule === ru.ax ? null : ru.ax">
                   <span class="emoji" aria-hidden="true">{{ ru.emoji }}</span>
                   <span class="rt"><span class="rtitle">{{ ru.title }}</span><span class="rtag">{{ ru.tag }}</span></span>
@@ -240,7 +273,7 @@ const mustFirst = (list) => [...list.filter((c) => c.must), ...list.filter((c) =
               </div>
               <div class="call119">
                 <span class="emoji" aria-hidden="true">📞</span>
-                <span><b>위급하면 바로 119</b><span>캠핑장 이름 · 사이트 번호부터 말해요</span></span>
+                <span><b>위급하면 바로 119</b><span>캠핑장 이름 · 사이트 번호부터 말합니다</span></span>
               </div>
             </section>
 
@@ -601,15 +634,9 @@ const mustFirst = (list) => [...list.filter((c) => c.must), ...list.filter((c) =
   flex-direction: column;
   gap: 22px;
 }
-.risk {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 14px;
-  border-radius: 999px;
-  color: var(--web-white);
-  font-size: 15px;
-  font-weight: 800;
+/* 동물 색 글씨 (위 "화재" · 캐릭터 이름) */
+.tc {
+  color: var(--tc, var(--web-terracotta));
 }
 .tinfo {
   display: flex;
@@ -618,13 +645,16 @@ const mustFirst = (list) => [...list.filter((c) => c.must), ...list.filter((c) =
 }
 .char {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  /* 왼쪽 캐릭터 · 가운데 말풍선 · 오른쪽 꼭 조심할 것 */
+  /* 오른쪽 칸을 조금 더 넓게: 조심할 것 제목이 한 줄에 들어가게 */
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.35fr);
   grid-template-areas:
-    'trait face act'
-    '.     name meta';
+    'face act   warn'
+    'face trait warn'
+    'name meta  warn';
   align-items: start;
-  column-gap: 56px; /* 이름과 오른쪽 꼬리표·해시태그 사이를 넉넉히 (28 → 56) */
-  row-gap: 6px;
+  column-gap: 24px;
+  row-gap: 12px;
 }
 .meta {
   grid-area: meta;
@@ -636,6 +666,13 @@ const mustFirst = (list) => [...list.filter((c) => c.must), ...list.filter((c) =
 }
 .meta .kws {
   margin-top: 0;
+  flex-wrap: nowrap; /* 해시태그 세 개를 한 줄에 (하나만 둘째 줄로 떨어지면 어색해서) */
+  gap: 5px;
+}
+.meta .kws span {
+  padding: 4px 10px;
+  font-size: 13px;
+  white-space: nowrap;
 }
 /* 가운데 캐릭터 (동그라미 없이 크게, 바닥에 옅은 그림자) */
 .face {
@@ -657,28 +694,31 @@ const mustFirst = (list) => [...list.filter((c) => c.must), ...list.filter((c) =
 .face > span {
   animation: char-float 3s ease-in-out 1s infinite;
 }
-/* C: 말풍선이 캐릭터 쪽 모서리에서 뿅 하고 커지며 차례로 (성격 → 행동) */
+/* C: 말풍선이 캐릭터 쪽(왼쪽 위 뾰족한) 모서리에서 뿅 하고 커지며 차례로 (위 행동 → 아래 성격) */
 .b-trait,
 .b-act {
   opacity: 0;
+  transform-origin: left top;
   animation: bubble-pop 0.45s cubic-bezier(0.2, 1.6, 0.4, 1) forwards;
 }
-.b-trait {
-  transform-origin: right bottom; /* 캐릭터 쪽(오른쪽 아래)에서 튀어나옴 */
+.b-act {
   animation-delay: 0.75s;
 }
-.b-act {
-  transform-origin: left bottom;
+.b-trait {
   animation-delay: 1.05s;
 }
-/* 이름 · 꼬리표 · 해시태그는 캐릭터 뒤에 살짝 떠오르며 */
+/* 이름 · 꼬리표 · 해시태그 · 꼭 조심할 것은 캐릭터 뒤에 살짝 떠오르며 */
 .cname,
-.meta {
+.meta,
+.warn {
   opacity: 0;
   animation: fade-up 0.5s ease-out 0.55s forwards;
 }
 .meta {
   animation-delay: 1.3s;
+}
+.warn {
+  animation-delay: 1.5s;
 }
 /* 캐릭터는 버튼 (누르면 반응) */
 button.face {
@@ -751,14 +791,14 @@ button.face:active > span {
 }
 /* 움직임 줄이기 설정을 켠 사람: 애니메이션 없이 바로 보이게 */
 @media (prefers-reduced-motion: reduce) {
-  .face, .face img, .face > span, .b-trait, .b-act, .cname, .meta, .tap-hint {
+  .face, .face img, .face > span, .b-trait, .b-act, .cname, .meta, .warn, .tap-hint {
     animation: none;
     opacity: 1;
   }
 }
 .face img {
-  width: 220px; /* 캐릭터 얼굴 크게 (160 → 220) */
-  height: 220px;
+  width: 180px; /* 세 칸 배치라 220 → 180 (오른쪽 조심할 것 칸 자리) */
+  height: 180px;
   display: block;
 }
 .cname {
@@ -779,56 +819,122 @@ button.face:active > span {
   line-height: 1.55;
   letter-spacing: -0.2px;
 }
-/* 왼쪽 가운데: 성격 — 오른쪽 아래 모서리가 캐릭터를 향함 */
-/* 성격 말풍선: 흰 카드 위에서 묻히지 않게 유형 색을 옅게 깔고 테두리 (행동 말풍선은 진하게 채움 → 둘이 구분됨) */
-.b-trait.tint-fire {
-  background: var(--web-warn-ink-bg);
-  border: 1.5px solid var(--web-terracotta);
-  color: var(--web-warn-ink);
-}
-.b-trait.tint-water {
-  background: var(--web-sky-track);
-  border: 1.5px solid var(--web-water);
-  color: var(--web-water);
-}
+/* 행동 말풍선 아래: 성격 — 흰 바탕(공통 .bubble 그림자), 왼쪽 위 모서리가 뾰족해 캐릭터가 말하는 것처럼
+   (행동 말풍선은 유형 색으로 진하게 채움 → 둘이 구분됨) */
 .b-trait {
   grid-area: trait;
   font-weight: 600;
   text-align: center;
-  justify-self: end;
+  justify-self: start;
   align-self: start;
-  margin-top: 16px;
-  max-width: 280px;
-  border-bottom-right-radius: 6px;
+  max-width: 100%;
+  border: 1.5px solid var(--web-line-ghost); /* 흰 카드 위 흰 말풍선이 묻히지 않게 테두리 */
+  border-top-left-radius: 6px;
   color: var(--web-text);
 }
-/* 오른쪽 위: 지켜야 할 행동 — 유형 색으로 채우고 흰 글씨, 왼쪽 아래 모서리가 캐릭터를 향함 */
+/* 캐릭터 오른쪽 위: 지켜야 할 행동 — 유형 색으로 채우고 흰 글씨, 왼쪽 위 모서리가 뾰족해 캐릭터가 말하는 것처럼 */
 .b-act {
   grid-area: act;
   text-align: center;
   justify-self: start;
   align-self: start;
-  max-width: 320px;
-  border-bottom-left-radius: 6px;
+  margin-top: 16px;
+  max-width: 100%;
+  border-top-left-radius: 6px;
   font-weight: 700;
   color: var(--web-white);
-  background: var(--web-terracotta);
-  box-shadow: 0 8px 22px rgba(187, 105, 73, 0.28);
+  background: var(--tc, var(--web-terracotta));
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--tc, var(--web-terracotta)) 28%, transparent); /* 동물 색 그림자 */
 }
-.b-act.fill-water {
-  background: var(--web-water);
-  box-shadow: 0 8px 22px rgba(62, 90, 102, 0.28); /* --web-water 색 그림자 */
+/* 오른쪽: 꼭 조심할 것 — 누르면 아래 "조심할 것" 탭의 그 카드로 내려가 펼친다 */
+.warn {
+  grid-area: warn;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-left: 24px;
+  border-left: 1px solid var(--web-border); /* 캐릭터 소개와 정보 칸을 나눔 */
 }
-/* 좁은 화면: 캐릭터 → 이름 → 말풍선 차례로 세로 */
+.wh {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+/* 동물 색 동그라미 안 흰 경고 표시 */
+.wh-ic {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--tc, var(--web-terracotta));
+  color: var(--web-white);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.wh b {
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.3px;
+}
+.wbtn {
+  flex: 1 1 0; /* 세 칸이 오른쪽 칸 높이를 똑같이 나눠 채움 (아래가 비지 않게) */
+  width: 100%;
+  padding: 10px 14px;
+  border: 1px solid var(--web-border);
+  border-radius: 16px;
+  background: var(--web-bg-card);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+  color: var(--web-text-sub);
+  transition: border-color 0.15s, transform 0.15s;
+}
+.wbtn:hover {
+  border-color: var(--tc, var(--web-terracotta));
+  transform: translateY(-1px);
+}
+.wbtn:focus-visible {
+  outline: 3px solid var(--web-green);
+  outline-offset: 2px;
+}
+.wemoji {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background: var(--web-rule-icon-bg);
+  font-size: 18px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.wt {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.3px;
+  color: var(--web-text);
+}
+/* 좁은 화면: 캐릭터 → 이름 → 말풍선 → 꼬리표 → 꼭 조심할 것 차례로 세로 */
 @media (max-width: 760px) {
   .char {
     grid-template-columns: 1fr;
-    grid-template-areas: 'face' 'name' 'trait' 'act' 'meta';
+    grid-template-areas: 'face' 'name' 'act' 'trait' 'meta' 'warn';
     justify-items: center;
     row-gap: 12px;
   }
   .b-trait, .b-act { justify-self: center; margin-top: 0; }
   .meta { align-items: center; }
+  .warn { width: 100%; padding-left: 0; border-left: 0; }
 }
 .tinfo h2 {
   margin: 8px 0 0;
