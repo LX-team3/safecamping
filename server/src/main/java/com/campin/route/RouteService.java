@@ -21,7 +21,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class RouteService {
 
-    static final Duration CACHE_FOR = Duration.ofHours(24);
+    public static final Duration CACHE_FOR = Duration.ofHours(24);  // 차박 경로(chabak/ChabakRouteService)도 같은 기간
 
     private final RouteMapper routeMapper;
     private final DirectionsSource directions;
@@ -77,7 +77,7 @@ public class RouteService {
     }
 
     // 카카오 [경도, 위도, 경도, 위도, ...] → [[위도, 경도], ...]
-    static List<double[]> toPath(List<Double> vertexes) {
+    public static List<double[]> toPath(List<Double> vertexes) {  // 차박 경로도 같이 쓴다
         List<double[]> path = new ArrayList<>();
         if (vertexes == null) return path;
         for (int i = 0; i + 1 < vertexes.size(); i += 2) {

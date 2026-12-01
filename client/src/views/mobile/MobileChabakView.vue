@@ -181,12 +181,51 @@ const nearestByType = computed(() => {
   return nearFacilities.value.filter((f) => !seen.has(f.type) && seen.add(f.type))
 })
 
-// 점수 카드 아래 줄: "소방서 약 4분 · 응급실 약 17분" (캠핑장 상세와 같은 순서, 차박은 직선거리 어림이라 "약")
+// ---- 가까운 시설까지 카카오 자동차 경로 (캠핑장 상세처럼 자동으로, GET /api/chabak/routes) ----
+// 같은 지점은 서버가 하루 저장해 둬서 다시 찍어도 카카오를 안 부른다. 못 받으면 직선거리로 어림한 시간
+const nearRoutes = ref([]) // [{ facilityId, type, ok, distanceKm, durationMin, path }]
+const routeState = ref('loading') // loading · kakao · straight · error
+// 지도에 경로 선을 그릴지: 처음엔 숨기고 "지도에 경로 보기"를 누르면 5개 다 (웹 차박 · 캠핑장 상세와 같은 느낌)
+const showRoutes = ref(false)
+async function loadRoutes(lat, lng, no) {
+  nearRoutes.value = []
+  showRoutes.value = false // 새로 찍으면 선은 다시 숨긴다
+  routeState.value = 'loading'
+  try {
+    const res = await api('/api/chabak/routes', { params: { lat, lng } })
+    if (no !== requestNo) return
+    nearRoutes.value = res.routes
+    routeState.value = res.source
+  } catch {
+    if (no === requestNo) routeState.value = 'error'
+  }
+}
+const routeOf = (f) => nearRoutes.value.find((r) => r.facilityId === f.id && r.ok)
+const minOf = (f) => routeOf(f)?.durationMin ?? driveMinOf(f.distanceKm)
+const kmOf = (f) => routeOf(f)?.distanceKm ?? f.distanceKm
+// 시간 색 · "가까워요" 표시: 서버 common/DriveTone 과 같은 기준 (10분 이하 safe). 예전 "골든타임 안"은 의학 기준처럼 읽혀서 바꿈 (2026-12-01)
+const toneOf = (f) => (minOf(f) <= 10 ? 'safe' : 'caution')
+const routeNote = computed(() => {
+  if (routeState.value === 'loading') return '차로 가는 시간을 확인하는 중이에요...'
+  return nearestByType.value.some((f) => routeOf(f))
+    ? '카카오 길찾기 예상 시간 · 교통 상황에 따라 달라질 수 있어요'
+    : '길찾기를 받지 못해 직선거리로 어림한 시간이에요'
+})
+// 지도에 그릴 경로 (찍은 지점이 있을 때만)
+const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+const ROUTE_COLOR = { er: '--color-fac-er', fire: '--color-fac-fire', police: '--color-fac-police', store: '--color-fac-store', pharmacy: '--color-fac-pharmacy' }
+const mapRoutes = computed(() =>
+  picked.value && showRoutes.value
+    ? nearestByType.value.map((f) => ({ key: String(f.id), type: f.type, name: f.name, lat: f.lat, lng: f.lng, color: cssVar(ROUTE_COLOR[f.type] || '--color-text-sub'), label: `${minOf(f)}분`, path: routeOf(f)?.path }))
+    : [],
+)
+
+// 점수 카드 아래 줄: "소방서 약 4분 · 응급실 약 17분" (캠핑장 상세와 같은 순서. 카카오 시간, 못 받으면 직선 어림)
 const scoreSummary = computed(() =>
   [['fire', '소방서'], ['er', '응급실']]
     .map(([type, label]) => {
       const f = nearestByType.value.find((x) => x.type === type)
-      return f ? `${label} 약 ${driveMinOf(f.distanceKm)}분` : null
+      return f ? `${label} 약 ${minOf(f)}분` : null
     })
     .filter(Boolean)
     .join(' · '),
@@ -256,6 +295,7 @@ async function pick(lat, lng) {
   snap.value = 'card' // 새로 누르면 카드 높이로 보여 준다
   loadFacilities(lat, lng, no)
   loadScore(lat, lng, no)
+  loadRoutes(lat, lng, no)
   try {
     const data = await api('/api/chabak/verdict', { params: { lat, lng } })
     if (no !== requestNo) return
@@ -376,7 +416,7 @@ const parcelLine = computed(() =>
   <div class="chabak">
     <div ref="stageEl" class="stage">
       <MobileChabakMap ref="mapRef" :picked="picked" :facilities="mapFacilities" :parcel="result?.parcel"
-        :verdict="result?.verdict" :layers="mapLayers" @pick="onMapPick" @bounds="onBounds" @ready="onMapReady" />
+        :verdict="result?.verdict" :layers="mapLayers" :routes="mapRoutes" @pick="onMapPick" @bounds="onBounds" @ready="onMapReady" />
       <MobileMapModeToggle active="chabak" class="toggle" />
 
 
@@ -512,14 +552,20 @@ const parcelLine = computed(() =>
             <template v-if="expanded">
               <!-- 가까운 시설: 캠핑장 상세의 목록과 같은 모양 (번호 · 이름 · 거리 · 차로 몇 분). 누르면 시설 상세 -->
               <template v-if="nearestByType.length">
-                <h2>가까운 시설</h2>
+                <div class="fac-head">
+                  <h2>가까운 시설</h2>
+                  <button type="button" class="route-toggle" :class="{ on: showRoutes }" :aria-pressed="showRoutes" @click="showRoutes = !showRoutes">
+                    {{ showRoutes ? '경로 숨기기' : '지도에 경로 보기' }}
+                  </button>
+                </div>
+                <p class="route-note">{{ routeNote }}</p>
                 <ol class="rows facility-rows">
                   <li v-for="(f, i) in nearestByType" :key="f.id">
                     <RouterLink :to="`/app/facilities/${f.id}`" class="row">
                       <b class="no">{{ i + 1 }}</b>
                       <span class="name">{{ f.type === 'er' ? `응급실 (${f.name})` : f.name }}</span>
-                      <span class="dist">{{ f.distanceKm }}km</span>
-                      <span class="drive">차로 약 {{ driveMinOf(f.distanceKm) }}분</span>
+                      <span class="dist">{{ routeOf(f) ? '' : '직선 ' }}{{ kmOf(f) }}km</span>
+                      <span class="drive" :class="toneOf(f)">약 {{ minOf(f) }}분<small v-if="toneOf(f) === 'safe'" class="golden">가까워요</small></span>
                       <span class="arrow" aria-hidden="true">›</span>
                     </RouterLink>
                   </li>
@@ -949,6 +995,54 @@ h2 {
   font-size: 14px;
   font-weight: 700;
   color: var(--color-caution);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.facility-rows .drive.safe {
+  color: var(--color-green);
+}
+/* 10분 이하: "가까워요" (캠핑장 상세와 같은 기준) */
+.facility-rows .golden {
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--color-safe-bg);
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--color-green);
+}
+/* "가까운 시설" 제목 줄: 제목 + 오른쪽 "지도에 경로 보기" */
+.fac-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.fac-head h2 {
+  margin: 0;
+}
+.route-toggle {
+  flex: none;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--color-primary);
+  border-radius: 999px;
+  background: var(--color-card);
+  color: var(--color-primary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+}
+.route-toggle.on {
+  background: var(--color-primary);
+  color: var(--color-card);
+}
+/* 가까운 시설 위 안내 한 줄 (카카오 시간인지 직선 어림인지) */
+.route-note {
+  margin: -4px 0 6px;
+  font-size: 12px;
+  color: var(--color-text-sub);
 }
 /* 이름표 붙은 줄: 안전점수 (판정은 위의 딱지·제목이 말함) */
 .facts {

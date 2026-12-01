@@ -113,6 +113,9 @@ const colorOf = (type) => cssVar(`--web-fac-${CHIP_COLOR[type] || 'shelter'}`)
 const routeOf = (f) => routes.value.find((r) => r.facilityId === f.id && r.ok)
 const minOf = (f) => routeOf(f)?.durationMin ?? f.driveMin
 const kmOf = (f) => routeOf(f)?.distanceKm ?? f.distanceKm
+// 시간 색 · "가까워요": 화면에 보이는 시간(카카오, 없으면 DB) 기준 10분 이하 — 서버 common/DriveTone 과 같은 기준
+// (서버가 주는 f.tone 은 DB 시간 기준이라 카카오 시간과 어긋날 수 있어서 화면 숫자로 판단, 차박과 같게 2026-12-01)
+const toneOf = (f) => (minOf(f) <= 10 ? 'safe' : 'caution')
 const mapRoutes = computed(() =>
   tab.value === 'near'
     ? facilities.value.map((f) => ({ key: String(f.id), type: f.type, name: f.name, lat: f.lat, lng: f.lng, color: colorOf(f.type), label: `${minOf(f)}분`, path: routeOf(f)?.path }))
@@ -286,7 +289,7 @@ const openFacility = (f) => router.push(`/web/facilities/${f.id}?camp=${props.ca
               <button type="button" class="fhead" :aria-pressed="focusKey === String(f.id)" @click="emit('focus', focusKey === String(f.id) ? null : String(f.id))">
                 <span class="ficon" :style="{ background: colorOf(f.type) }">{{ facilities.indexOf(f) + 1 }}</span>
                 <span class="fname"><b>{{ nameOf(f) }}</b><span>{{ FACILITY_LABEL[f.type] }} · {{ kmOf(f) }}km</span></span>
-                <span class="ftime"><b :class="f.tone">약 {{ minOf(f) }}분</b><span v-if="f.tone === 'safe'" class="golden">골든타임 안</span></span>
+                <span class="ftime"><b :class="toneOf(f)">약 {{ minOf(f) }}분</b><span v-if="toneOf(f) === 'safe'" class="golden">가까워요</span></span>
               </button>
               <div v-if="focusKey === String(f.id)" class="fbtns">
                 <button type="button" @click="openFacility(f)">시설 상세 ›</button>

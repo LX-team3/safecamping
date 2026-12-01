@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.campin.common.ApiResponse;
+import com.campin.route.RouteResponse;
 
 import lombok.RequiredArgsConstructor;
 
@@ -18,6 +19,7 @@ import lombok.RequiredArgsConstructor;
 public class ChabakController {
 
     private final ChabakService chabakService;
+    private final ChabakRouteService chabakRouteService;
 
     // 지도에서 찍은 지점의 차박 판정: GET /api/chabak/verdict?lat=38.07&lng=128.32
     // 응답 필드는 ChabakVerdictResponse 참고
@@ -33,6 +35,15 @@ public class ChabakController {
     public ApiResponse<List<ChabakFacility>> facilities(@RequestParam(required = false) Double lat,
                                                         @RequestParam(required = false) Double lng) {
         return ApiResponse.ok(chabakService.facilities(lat, lng));
+    }
+
+    // 찍은 지점 → 종류별 가장 가까운 안전 시설까지 카카오 자동차 경로: GET /api/chabak/routes?lat=38.07&lng=128.32
+    // 응답 모양은 캠핑장 경로(GET /api/camps/{id}/routes, RouteResponse)와 같다 → 화면이 같은 코드로 그린다
+    // { source: kakao·straight, routes: [{ facilityId, type, name, ok, dummy, distanceKm, durationMin, path }] }
+    @GetMapping("/routes")
+    public ApiResponse<RouteResponse> routes(@RequestParam(required = false) Double lat,
+                                             @RequestParam(required = false) Double lng) {
+        return ApiResponse.ok(chabakRouteService.routes(lat, lng));
     }
 
     // 찍은 지점의 안전점수: GET /api/chabak/score?lat=38.07&lng=128.32

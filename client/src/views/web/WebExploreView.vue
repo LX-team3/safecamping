@@ -450,8 +450,9 @@ const directions = computed(() => (selected.value ? directionsUrl(selected.value
       </div>
       </template>
 
-      <WebChabakDetailPanel v-else-if="view === 'car' && carSpot" :spot="carSpot"
-        @back="selectedId = null; pickedAlt = null" @parcel="(p) => (carParcel = p)" @pick="pickAlt" @score="onSpotScore" />
+      <WebChabakDetailPanel v-else-if="view === 'car' && carSpot" :spot="carSpot" :focus-key="focusKey"
+        @back="selectedId = null; pickedAlt = null" @parcel="(p) => (carParcel = p)" @pick="pickAlt" @score="onSpotScore"
+        @routes="(r) => (mapRoutes = r)" @focus="(k) => (focusKey = k)" />
       <WebCarPanel v-else-if="view === 'car'" :camps="carCamps" :selected-id="selectedId" :layer-on="layerOn" :safety="safety"
         :zone-loading="zoneLoading" @back="toBrowse" @pick="pick" @toggle-layer="toggleLayer" @safety="(k) => (safety = k)" />
       <WebFacilityPanel v-else-if="view === 'facility'" :fac-id="facId" :camp-id="campId" @back="backFromFacility" @close="toBrowse" @routes="(r) => (mapRoutes = r)" />
@@ -460,7 +461,7 @@ const directions = computed(() => (selected.value ? directionsUrl(selected.value
 
     <!-- 지도 -->
     <WebCampMap :camps="mapCamps" :facilities="view === 'browse' || view === 'car' ? mapFacilities : []" :selected-id="selectedId" :fit-key="fitKey"
-      :routes="mapRoutes" :focus-key="focusKey" :zones="view === 'car' ? carZones : []" :hide-names="view === 'car'" :parcel="view === 'car' && carSpot ? carParcel : null"
+      :routes="mapRoutes" :focus-key="focusKey" :route-from="view === 'car' && carSpot ? { lat: carSpot.lat, lng: carSpot.lng } : null" :zones="view === 'car' ? carZones : []" :hide-names="view === 'car'" :parcel="view === 'car' && carSpot ? carParcel : null"
       @select="pick" @bounds="onBounds" @mapclick="onMapClick">
       <template #top-right>
         <WebChabakToggle :on="view === 'car'" />
