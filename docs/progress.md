@@ -1,5 +1,14 @@
 # 진행 상황
 
+## 2026-12-01 AI 브리핑: 대비 1줄 + 더보기 · 근거 표시 뺌 · 말투 "~하세요" (브랜치 `lyh-brief-more`, DB 구조 · 라이브러리 · 보안 설정 변경 없음)
+- 결정(사용자, 시안 확인 후): 브리핑은 항상 3줄(특보·날씨 / 대비 / 준비물). AI 대비가 여러 줄이면 **첫 줄만** 보이고 나머지는 "더보기"(숫자 "+2" 없이)로 펼침, 펼치면 "접기"
+- 대비 줄 아래 "근거 · 행정안전부 2016" 글을 화면에서 뺌. 서버 검사(`BriefCheck`, sources 없음 · 넘기지 않은 자료면 버림)는 그대로 → 화면에 오는 줄은 여전히 근거가 있음
+- 상자 아래 안내 "대비 행동은 공공기관 안전자료를 바탕으로 AI가 골랐어요" → "공공기관 안전자료를 바탕으로 AI가 안내합니다."
+- 프롬프트 `BriefPrompt.SYSTEM`: 말투 "~해요" → "~하세요 · ~합니다"로 끝맺기, "중요한 것부터 순서대로(첫 줄만 바로 보임)" 추가, 근거 규칙의 이유를 "화면에 근거를 보여 준다" → "사용자가 공공기관 자료로 믿고 따른다"로. 줄 수(최대 3줄 · `MAX_LINES = 3`)는 그대로
+- 화면 `utils/campBrief.js` `aiLine`: AI 줄들 → 대비 줄 하나 `{ text: 첫 줄, more: [나머지] }`. `MobileMyCampingView` 내 캠핑 · 모임방 캠핑 카드 둘 다 더보기 버튼(주의 색 알약, 브리핑과 같은 0fr↔1fr 펼침)
+- 확인: `npm run build` 통과, 서버 `mvnw test` 273개 통과
+- **확인 못 함**: 실제 폰 화면에서 더보기 동작, 바뀐 프롬프트로 Claude 가 "~하세요" 말투로 답하는지 (실제 호출 안 함)
+
 ## 2026-12-01 1분 진단 결과 서버 저장 (브랜치 `bgh-tour-photo`, DB `schema_07.sql` 은 사용자가 공용 DB 에 실행)
 - 전에는 결과가 브라우저(localStorage)에만 있어 다른 기기에서 안 보였음 → `survey_answer` 를 `answers` · `result` jsonb 로 바꿔 서버에 저장
 - 서버 `survey/`: `GET`·`PUT /api/member/survey` = `{ answers(8문항), result(type · nick · ax · who · siteName · weak · rules · keywords), savedAt }`. 보기 값 검사는 `SurveyService` (webSurvey.js 와 같은 값). 옛 5문항 `SurveyQuestions` · `/api/survey/questions` 삭제
