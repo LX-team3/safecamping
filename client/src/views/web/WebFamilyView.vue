@@ -1,17 +1,19 @@
 <script setup>
 // 웹 모임방(가족 모임방): 방 만들기 · 초대코드로 들어가기 → 모일 곳 · 일정 (모바일 FamilyRoomView 와 같은 API · 같은 store)
-// 가족 위치 탭은 지도가 필요해 웹에는 아직 없다 (모바일에서 쓴다)
+// 가족 위치 탭: 모바일과 같은 API · 시연용 자리 (components/web/WebLocationTab.vue). 구성원 칩 색 = 지도 마커 색 (utils/familyColor.js)
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import WebSubPage from '@/components/web/WebSubPage.vue'
 import WebConfirmModal from '@/components/web/WebConfirmModal.vue'
+import WebLocationTab from '@/components/web/WebLocationTab.vue'
+import { familyColor } from '@/utils/familyColor'
 import { useAuthStore } from '@/stores/auth'
 import { useFamilyStore } from '@/stores/family'
 
 const auth = useAuthStore()
 const family = useFamilyStore()
 
-const TABS = ['모일 곳', '일정']
+const TABS = ['위치', '모일 곳', '일정'] // 모바일 모임방과 같은 순서 (위치가 첫 탭)
 const tab = ref(0)
 const loading = ref(true)
 const error = ref('')
@@ -88,8 +90,14 @@ async function copyCode() {
   }
 }
 
-// 탭을 열 때 그 목록을 불러온다
-const FETCH = [() => family.fetchPlaces(), () => family.fetchSchedules()]
+// 탭을 열 때 그 목록을 불러온다. 위치 탭은 WebLocationTab 이 열릴 때 스스로 불러온다
+const FETCH = [() => {}, () => family.fetchPlaces(), () => family.fetchSchedules()]
+
+// 구성원 칩: 나를 맨 앞에. 색은 방에 들어온 순번(seq)으로 정해야 위치 지도 마커와 같아지므로 순서를 바꾸기 전에 seq 를 붙인다 (모바일과 같은 방식)
+const memberChips = computed(() => {
+  const list = (family.room?.members ?? []).map((m, i) => ({ ...m, seq: i + 1 }))
+  return [...list.filter((m) => m.me), ...list.filter((m) => !m.me)]
+})
 watch(
   [() => family.room?.id, tab],
   async () => {
@@ -162,7 +170,7 @@ const schGroups = computed(() => {
 </script>
 
 <template>
-  <WebSubPage eyebrow="함께 가는 사람" title="모임방" desc="함께 가는 사람이 한 방에서 모일 곳과 일정을 함께 봐요" narrow>
+  <WebSubPage eyebrow="함께 가는 사람" title="모임방" desc="함께 가는 사람이 한 방에서 모일 곳 · 일정 · 위치를 함께 봐요" narrow>
     <div v-if="!auth.isLoggedIn" class="card center">
       <p>모임방은 로그인하면 쓸 수 있어요.</p>
       <RouterLink to="/web/login" class="primary">로그인</RouterLink>
@@ -194,7 +202,9 @@ const schGroups = computed(() => {
           <button type="button" class="text-btn" @click="leave">나가기</button>
         </div>
         <ul class="members">
-          <li v-for="(m, i) in family.room.members" :key="i" :class="{ me: m.me }">{{ m.name }}{{ m.me ? ' (나)' : '' }}</li>
+          <!-- 나는 "(나)" 글자 없이 맨 앞 · 큰 칩 · 고리로 알아보게 한다 (모바일과 같음). 화면 읽기 프로그램에는 aria-label 로 알려 준다 -->
+          <li v-for="m in memberChips" :key="m.seq" :class="{ me: m.me }" :style="{ '--chip': familyColor(m.seq) }"
+            :aria-label="m.me ? `${m.name}, 나` : undefined">{{ m.name }}</li>
         </ul>
         <div class="code">
           <span>초대코드 <b>{{ family.room.inviteCode }}</b></span>
@@ -209,7 +219,7 @@ const schGroups = computed(() => {
       </div>
 
       <!-- 모일 곳 -->
-      <section v-if="tab === 0" class="card">
+      <section v-if="tab === 1" class="card">
         <div class="shead"><h2>모일 곳</h2><button type="button" class="add" @click="addingPlace = !addingPlace">{{ addingPlace ? '닫기' : '+ 추가' }}</button></div>
         <form v-if="addingPlace" class="form" @submit.prevent="addPlace">
           <input v-model.trim="place.name" maxlength="30" placeholder="장소 이름 (예: 주차장 앞)" />
@@ -242,7 +252,7 @@ const schGroups = computed(() => {
       </section>
 
       <!-- 일정 -->
-      <section v-if="tab === 1" class="card">
+      <section v-if="tab === 2" class="card">
         <div class="shead"><h2>모임방 일정</h2><button type="button" class="add" @click="addingSch = !addingSch">{{ addingSch ? '닫기' : '+ 추가' }}</button></div>
         <form v-if="addingSch" class="form" @submit.prevent="addSchedule">
           <input v-model.trim="sch.title" maxlength="50" placeholder="일정 내용 (예: 장보기)" />
@@ -271,6 +281,9 @@ const schGroups = computed(() => {
           </ul>
         </div>
       </section>
+
+      <!-- 위치 (탭을 떠나면 컴포넌트가 사라지며 지도 · 30초 새로고침을 정리한다) -->
+      <WebLocationTab v-if="tab === 0" />
     </template>
 
     <WebConfirmModal :open="!!confirmState" :title="confirmState?.title" :text="confirmState?.text" :confirm-label="confirmState?.label"
@@ -374,16 +387,24 @@ input {
   flex-wrap: wrap;
   gap: 8px;
 }
+.members {
+  align-items: center;
+}
+/* --chip: 사람별 색 (템플릿에서 넣음). 가족 위치 지도 마커 이름표와 같은 색 */
 .members li {
   padding: 6px 14px;
   border-radius: 999px;
-  background: var(--web-bg-chip);
-  font-size: 14px;
-}
-.members li.me {
-  background: var(--web-green);
+  background: var(--chip);
   color: var(--web-white);
+  font-size: 14px;
+  font-weight: 600;
+}
+/* 나: 칩을 키우고 흰 틈 + 내 색 고리 (지도의 내 마커와 같은 모양). 고리만큼 margin */
+.members li.me {
+  margin: 4px;
+  font-size: 15px;
   font-weight: 700;
+  box-shadow: 0 0 0 2px var(--web-white), 0 0 0 4px var(--chip);
 }
 .code {
   padding: 12px 16px;

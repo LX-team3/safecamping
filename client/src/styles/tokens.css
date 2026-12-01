@@ -91,7 +91,7 @@
   --color-flood-wet: #5c9ad6;      /* 잠기는 범위 안 건물 */
   --color-river: #21525f;          /* 평소 강물 */
   --color-river-blend: #33615c;    /* 강물 물결에 섞는 색 */
-  --color-building: #e8e4dc;       /* 3D 건물 */
+  --color-building: #b9bcc0;       /* 3D 건물 (밝은 회색: 흰색은 면마다 밝기 차이가 안 보이고 움직일 때 반짝임이 눈에 띄어서 바꿈, 2026-12-01) */
   --color-evac: #14a05a;           /* 대피 화살표 길 */
   --color-evac-edge: #06140c;      /* 대피 길 테두리 */
   --color-contour: #fff4d6;        /* 등고선 */
