@@ -1,5 +1,10 @@
 # 진행 상황
 
+## 2026-12-01 웹 캠핑장 상세 안전시설 목록에서 "119 신고" 버튼 뺌 (브랜치 `bgh-tour-photo`)
+- 사용자 결정: 시설을 펼쳤을 때 나오는 버튼 줄에는 119 신고가 필요 없음 → `WebCampDetailPanel` 에서 빼고 시설 상세 · 길찾기 2칸으로
+- 시설 상세 패널(`WebFacilityPanel`) · 앱 화면의 119 신고는 그대로
+- 확인: `npm run build` 통과. 화면은 확인 못 함
+
 ## 2026-11-30 관광지 상세에 대표 사진 (브랜치 `bgh-tour-photo`)
 - 원본 `raw.spot.image_url`(26곳 모두 visitkorea 사진 주소)을 화면까지 연결
 - 서버: `Tour` · `TourMapper.findById` · `TourDetailResponse` 에 `imageUrl` 추가 (`GET /api/tours/{id}`), 캠핑장 관광지 목록 `CampTourRow` · `CampTourResponse` 에도 (`GET /api/camps/{id}/tours`)

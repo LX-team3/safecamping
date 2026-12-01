@@ -289,7 +289,6 @@ const openFacility = (f) => router.push(`/web/facilities/${f.id}?camp=${props.ca
                 <span class="ftime"><b :class="f.tone">약 {{ minOf(f) }}분</b><span v-if="f.tone === 'safe'" class="golden">골든타임 안</span></span>
               </button>
               <div v-if="focusKey === String(f.id)" class="fbtns">
-                <a href="tel:119" class="call">119 신고</a>
                 <button type="button" @click="openFacility(f)">시설 상세 ›</button>
                 <a :href="directionsUrl(f, { name: camp.name, lat: camp.lat, lng: camp.lng })" target="_blank" rel="noopener" class="dir">길찾기</a>
               </div>
@@ -720,7 +719,7 @@ const openFacility = (f) => router.push(`/web/facilities/${f.id}?camp=${props.ca
 .fbtns {
   padding: 0 12px 12px 54px;
   display: grid;
-  grid-template-columns: 1fr 1fr 1.2fr;
+  grid-template-columns: 1fr 1.2fr;  /* 시설 상세 · 길찾기 (119 신고는 목록에서 뺐다) */
   gap: 8px;
 }
 .fbtns > * {
@@ -733,10 +732,6 @@ const openFacility = (f) => router.push(`/web/facilities/${f.id}?camp=${props.ca
   align-items: center;
   justify-content: center;
   cursor: pointer;
-}
-.fbtns .call {
-  border: 1px solid var(--web-terracotta);
-  color: var(--web-terracotta);
 }
 .fbtns button {
   border: 1px solid var(--web-line-input);
