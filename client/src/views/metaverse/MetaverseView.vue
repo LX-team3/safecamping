@@ -20,8 +20,21 @@
       <span>✅ {{ doneCount }}문제</span>
       <button class="exit" @click="finish">나가기</button>
     </div>
+    <!-- 미니게임: 의자 균형잡기. 버티는 동안은 안내와 남은 시간 막대, 끝나면 결과 글자가 보여요 -->
+    <div v-if="phase === 'play' && mini && miniKind === 'chair'" class="mini">
+      <template v-if="mini === 'play'">
+        <b>🪑 의자가 기울어요! 넘어지지 않게 버텨요</b>
+        <span v-if="isTouch">기우는 <b>반대쪽 화면</b>을 누르고 있어요 (◀ 왼쪽 / 오른쪽 ▶)</span>
+        <span v-else>기우는 <b>반대쪽 방향키</b>(← →)를 눌러요</span>
+        <div class="mini-bar"><i></i></div>
+      </template>
+      <template v-else>
+        <b>{{ miniText }}</b>
+        <span class="ouch">의자를 까딱거리면 이렇게 넘어질 수 있어요</span>
+      </template>
+    </div>
     <!-- 미니게임: 마시멜로 굽기. 굽는 동안은 안내와 남은 시간 막대, 끝나면 결과 글자가 보여요 -->
-    <div v-if="phase === 'play' && mini" class="mini">
+    <div v-else-if="phase === 'play' && mini" class="mini">
       <template v-if="mini === 'play'">
         <b>🍡 마시멜로를 구워요!</b>
         <span v-if="isTouch"><b>화면을 터치</b>해서 뒤집어요. 한쪽만 오래 구우면 타요</span>
@@ -58,7 +71,7 @@
 
     <!-- 돌발 미션: 비가 와서 물이 차오르는 동안 보이는 알림 -->
     <div v-if="phase === 'play' && flood === 'run'" class="alert">
-      🌧️ 비가 많이 와요! 물이 차오르기 전에 <b>초록 화살표</b>를 따라 <b>출구</b>로 대피해요 ({{ isTouch ? '🏃 달리기 버튼' : 'Shift 달리기' }})
+      🌧️ 비가 많이 와요! 물이 차오르기 전에 <b>🚪 출구</b>로 대피해요 ({{ isTouch ? '🏃 달리기 버튼' : 'Shift 달리기' }})
     </div>
 
     <!-- 시작 화면 -->
@@ -67,7 +80,7 @@
         <h1>⛺ 캠핑장 안전 탐험</h1>
         <p>인북천 물빛테마공원 캠핑장에 <b>위험 상황</b>이 여러 곳에 나타나요.</p>
         <ul>
-          <li>머리 위 <b>빨간 화살표</b>가 위험 지점을 가리켜요.</li>
+          <li><b>노란 고리</b>와 아이콘이 떠 있는 곳이 위험 지점이에요.</li>
           <li>노란 고리 안으로 들어가면 퀴즈가 열려요. 문제는 5개씩 나타나고, 다 풀면 새 문제가 나와요.</li>
           <li>화면 위쪽 <b>☀️ 낮 / 🌙 밤</b> 버튼을 누르면 낮과 밤이 바뀌어요. 낮에는 낮 문제, 밤에는 밤 문제가 나와요.</li>
           <li>갑자기 <b>비</b>가 오면 물이 차오르기 전에 <b>출구</b>로 대피해요.</li>
@@ -172,6 +185,7 @@ const flood = ref('')
 // 미니게임(마시멜로 굽기) 상태: '' 없음 / 'play' 굽는 중 / 'ouch' 굽기 끝
 const mini = ref('')
 const miniText = ref('') // 굽기 결과 글자 (잘 구웠어요 / 탔어요 / 덜 익었어요)
+const miniKind = ref('') // 어떤 미니게임인지: 'chair' 의자 균형잡기 / '' 마시멜로 굽기
 
 // 아이·어른 고르기 ("처음으로"를 해도 고른 것이 그대로 남아요)
 function pickAudience(who) {
@@ -255,8 +269,8 @@ function mountGame() {
       else flood.value = state
     },
     // 미니게임: 'start' 시작 / 'ouch' 굽기 끝(text: 결과 글자) / 'end' 끝
-    onMini: (state, text) => {
-      if (state === 'start') mini.value = 'play'
+    onMini: (state, text, kind) => {
+      if (state === 'start') { mini.value = 'play'; miniKind.value = kind || '' }
       else if (state === 'ouch') { mini.value = 'ouch'; miniText.value = text }
       else mini.value = ''
     },

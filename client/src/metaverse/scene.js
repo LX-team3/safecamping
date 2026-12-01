@@ -9,6 +9,7 @@ import { createDayNight } from './daynight.js'
 import { loadMissions, pickNextMission, findMissionPos, createMissions } from './missions.js'
 import { createFlood } from './flood.js'
 import { createMarshmallowGame } from './minigame.js'
+import { createChairGame } from './chairgame.js'
 import { unlockSound, playSiren, stopSiren, sirenOn } from './sound.js'
 
 const NEAR_DIST = 12          // 새 문제가 캐릭터와 이 거리(m)보다 가까우면 다른 문제를 골라요
@@ -36,7 +37,7 @@ const randBetween = ([a, b]) => a + Math.random() * (b - a)
 //   onMission(mission)  캐릭터가 미션 지점에 도착했을 때
 //   onTime(mode)        낮·밤이 바뀌었을 때 ('day' 또는 'night')
 //   onFlood(state)      침수 미션: 'start' 비 시작 / 'safe' 출구 도착 / 'drowned' 물에 잠김 / 'end' 끝
-//   onMini(state, text) 미니게임(마시멜로 굽기): 'start' 시작 / 'ouch' 굽기 끝(text: 결과 글자) / 'end' 끝
+//   onMini(state, text, kind) 미니게임: 'start' 시작 / 'ouch' 게임 끝(text: 결과 글자) / 'end' 끝. kind: 'chair' 의자 균형잡기, 없으면 마시멜로 굽기
 //   onError(err)        불러오다가 실패했을 때
 export function createScene(container, events = {}) {
   const scene = new THREE.Scene()
@@ -223,11 +224,13 @@ export function createScene(container, events = {}) {
       const arrived = missions.update(dt, playing && player ? player.object.position : null)
       if (arrived) {
         player.enabled = false // 퀴즈를 푸는 동안 멈춰요
-        // 문제에 "minigame": "marshmallow" 가 있고 소품(그릴)이 서 있으면, 퀴즈보다 미니게임을 먼저 해요
+        // 문제에 "minigame" 이 적혀 있고 소품(그릴, 의자)이 서 있으면, 퀴즈보다 미니게임을 먼저 해요
+        // "marshmallow" 마시멜로 굽기 / "chair" 의자 균형잡기
         const item = missions.list.find((m) => m.mission === arrived)
-        if (arrived.minigame === 'marshmallow' && item?.prop) {
+        const makeMini = { marshmallow: createMarshmallowGame, chair: createChairGame }[arrived.minigame]
+        if (makeMini && item?.prop) {
           miniQuiz = arrived
-          mini = createMarshmallowGame({ scene, camera, controls, player: player.object, item, onMini: events.onMini })
+          mini = makeMini({ scene, camera, controls, player: player.object, item, onMini: events.onMini })
         } else {
           events.onMission?.(arrived)
         }
