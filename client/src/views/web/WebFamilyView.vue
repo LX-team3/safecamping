@@ -220,7 +220,16 @@ const schGroups = computed(() => {
           </div>
           <p v-if="placeError" class="err" role="alert">{{ placeError }}</p>
         </form>
-        <p v-if="!family.places.length" class="empty">아직 정한 모일 곳이 없어요.</p>
+        <!-- 비었을 때: 앱 모임방(MobileMeetingPlaceTab)과 같은 빈 카드 + 바로 추가하는 버튼 -->
+        <div v-if="!family.places.length && !addingPlace" class="empty-card">
+          <span class="empty-icon" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z" /><circle cx="12" cy="9.5" r="2.5" /></svg>
+          </span>
+          <b>현재 모일 곳이 없습니다</b>
+          <p>비상 시 일행이 모일 곳을 등록하세요</p>
+          <button type="button" class="empty-go" @click="addingPlace = true">모일 곳 등록</button>
+        </div>
         <ul class="list">
           <li v-for="p in family.places" :key="p.id">
             <div class="ltx"><b>{{ p.name }}</b><span v-if="p.description">{{ p.description }}</span><small>{{ p.createdByName }}님이 추가</small></div>
@@ -242,7 +251,16 @@ const schGroups = computed(() => {
           <div class="frow"><span></span><button type="submit" class="primary">저장</button></div>
           <p v-if="schError" class="err" role="alert">{{ schError }}</p>
         </form>
-        <p v-if="!schGroups.length" class="empty">등록된 일정이 없어요.</p>
+        <!-- 비었을 때: 앱 모임방(MobileScheduleTab)과 같은 빈 카드 + 바로 추가하는 버튼 -->
+        <div v-if="!schGroups.length && !addingSch" class="empty-card">
+          <span class="empty-icon" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
+          </span>
+          <b>등록한 일정이 없습니다</b>
+          <p>일정을 등록하세요</p>
+          <button type="button" class="empty-go" @click="addingSch = true">일정 등록</button>
+        </div>
         <div v-for="g in schGroups" :key="g.day" class="day">
           <h3>{{ g.day }}</h3>
           <ul class="list">
@@ -434,11 +452,50 @@ input {
   justify-content: space-between;
   gap: 10px;
 }
-.empty {
-  margin: 24px 0 8px;
+/* 모일 곳 · 일정이 비었을 때 카드 (앱 모임방 · 웹 저장 화면 빈 카드와 같은 모양, 색은 앱처럼 올리브) */
+.empty-card {
+  margin-top: 8px;
+  padding: 28px 20px 22px;
+  border: 1px solid var(--web-line-panel-soft);
+  border-radius: 14px;
+  background: var(--web-bg-quiet);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
   text-align: center;
+}
+.empty-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 999px;
+  background: var(--web-bg);
+  color: var(--web-green-deep);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 6px;
+}
+.empty-card b {
+  font-size: 15px;
+  font-weight: 700;
+}
+.empty-card p {
+  margin: 0;
+  font-size: 13.5px;
   color: var(--web-text-sub);
+}
+.empty-go {
+  margin-top: 12px;
+  padding: 9px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--web-green-deep);
+  color: var(--web-white);
+  font-family: inherit;
   font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
 }
 .list {
   margin: 8px 0 0;

@@ -240,9 +240,13 @@ function briefOf(p, badge, briefable) {
 }
 
 // 카드에 보일 글: 날짜 범위 · 몇 박, 그리고 D-day
+// 순서: 다가오는 · 캠핑 중인 일정이 위(받은 순서 그대로), 지난 캠핑은 무조건 아래(최근에 끝난 것부터)
+//   새 일정을 추가해도 지난 캠핑이 위에 끼지 않게
 const cards = computed(() => {
   const today = todayIso()
-  return myCamping.plans.map((p) => {
+  const now = myCamping.plans.filter((p) => p.checkOut >= today)
+  const past = myCamping.plans.filter((p) => p.checkOut < today).sort((a, b) => b.checkOut.localeCompare(a.checkOut))
+  return [...now, ...past].map((p) => {
     let badge
     if (p.checkOut < today) badge = '지난 캠핑'
     else if (p.checkIn <= today) badge = '캠핑 중'
@@ -280,6 +284,21 @@ async function remove(p) {
       </div>
 
       <template v-else>
+        <!-- 모임방: 맨 위에 둔다. 맨 아래에 두면 캠핑을 추가할수록 밀려 내려가 찾기 어려워서 (웹 내 캠핑과 같은 자리) -->
+        <RouterLink to="/app/my-camping/family" class="family-btn">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="9" cy="8" r="3" />
+            <circle cx="17" cy="9" r="2.5" />
+            <path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15 14.5c.6-.3 1.3-.5 2-.5 2.8 0 4.5 2.2 4.5 5" />
+          </svg>
+          <span class="text">
+            <b>모임방</b>
+            <small>일행과 일정 · 모일 곳 공유</small>
+          </span>
+          <span aria-hidden="true">›</span>
+        </RouterLink>
+
         <!-- 등록한 캠핑 카드. 날씨·위험 알림은 데이터 연결 후 -->
         <p v-if="error" class="placeholder">
           {{ error }} <button type="button" class="retry" @click="load">다시 시도</button>
@@ -302,6 +321,11 @@ async function remove(p) {
                     <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
                   </svg>
                 </button>
+                <!-- 예약 사이트에서 예약한 뒤 날짜·인원을 확인해 저장하는 화면 (캠핑장 일정만, 차박 자리는 없음)
+                     아래 버튼들 사이에 글자 링크로 있으면 따로 놀아서, 웹 내 캠핑 카드처럼 삭제 옆에 둔다 -->
+                <RouterLink v-if="!p.past && p.campId != null" :to="`/app/booking-check?camp=${p.campId}&plan=${p.id}`" class="check-link">
+                  예약 정보 확인 ›
+                </RouterLink>
                 <button type="button" class="del" :aria-label="`${p.campName} 일정 지우기`" @click="remove(p)">삭제</button>
               </span>
             </div>
@@ -345,10 +369,6 @@ async function remove(p) {
                 <small v-if="p.prep.text">{{ p.prep.text }}</small>
               </span>
               <span class="arrow" aria-hidden="true">›</span>
-            </RouterLink>
-            <!-- 예약 사이트에서 예약한 뒤 날짜·인원을 확인해 저장하는 화면 (캠핑장 일정만, 차박 자리는 없음) -->
-            <RouterLink v-if="!p.past && p.campId != null" :to="`/app/booking-check?camp=${p.campId}&plan=${p.id}`" class="check-link">
-              예약 정보 확인 ›
             </RouterLink>
             <!-- 웹 내 예약 카드와 같은 바로가기: 메타버스 안전 탐험 · 3D 재난 대피 지도 (지난 캠핑에는 없음) -->
             <div v-if="!p.past" class="tools">
@@ -464,20 +484,6 @@ async function remove(p) {
             </li>
           </ul>
         </section>
-
-        <RouterLink to="/app/my-camping/family" class="family-btn">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="9" cy="8" r="3" />
-            <circle cx="17" cy="9" r="2.5" />
-            <path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15 14.5c.6-.3 1.3-.5 2-.5 2.8 0 4.5 2.2 4.5 5" />
-          </svg>
-          <span class="text">
-            <b>모임방</b>
-            <small>일행과 일정 · 모일 곳 공유</small>
-          </span>
-          <span aria-hidden="true">›</span>
-        </RouterLink>
       </template>
     </div>
     <MobileBottomNav active="mycamp" />
@@ -579,13 +585,14 @@ h1 {
 .plan.past .plan-range {
   color: var(--color-text-sub);
 }
+/* 카드 맨 위 삭제 옆: 예약 정보 확인 (삭제보다 진하게 → 누를 수 있는 링크로 보이게) */
 .check-link {
-  align-self: flex-start;
-  margin-top: 8px;
+  padding: 4px 0 4px 8px;
   font-size: 13px;
   font-weight: 700;
   color: var(--color-text);
-  text-decoration: underline;
+  text-decoration: none;
+  white-space: nowrap;
 }
 .family-plans {
   display: flex;
