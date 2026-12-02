@@ -329,7 +329,9 @@ export async function createDisasterMap({ container, tagLayer, credits, state, b
     blds.push(b)
   }))
   const bldPrim = scene.primitives.add(new Cesium.Primitive({ geometryInstances: bInst, appearance: new Cesium.PerInstanceColorAppearance() }))
-  bldPrim.shadows = Cesium.ShadowMode.ENABLED   // 건물 그림자 (실제 높이가 있다는 게 보이게)
+  // 건물 그림자 (실제 높이가 있다는 게 보이게). 땅에 드리우기만 하고 건물 자신은 그림자를 받지 않는다
+  //   받기까지 하면 그림자 지도 해상도(2048, 6km)가 건물 지붕·벽에 비해 거칠어 화면을 움직일 때 지붕이 반짝반짝 깜빡였음 (2026-12-01)
+  bldPrim.shadows = Cesium.ShadowMode.CAST_ONLY
   const BCOL = { n: Cesium.ColorGeometryInstanceAttribute.toValue(C('--color-building')), w: Cesium.ColorGeometryInstanceAttribute.toValue(C('--color-flood-wet')) }
   let curFlood = 0
   function paintBuildings(flood) {
@@ -653,6 +655,9 @@ export async function createDisasterMap({ container, tagLayer, credits, state, b
     const AO = scene.postProcessStages.ambientOcclusion
     AO.enabled = true
     Object.assign(AO.uniforms, { intensity: 2.2, bias: 0.15, lengthCap: 0.3, stepSize: 1.6, frustumLength: 3000, blurStepSize: 1.2 })
+    // 화면을 움직이는 동안에는 끈다: 화면 기준으로 매 장면 다시 계산하는 효과라 움직일 때 건물 둘레가 반짝반짝 번져 보였음 (2026-12-01)
+    cleanups.push(camera.moveStart.addEventListener(() => { AO.enabled = false }))
+    cleanups.push(camera.moveEnd.addEventListener(() => { AO.enabled = true }))
   }
 
   /* ============ 등고선 (실제 지형으로 만든 지도라는 걸 눈으로 보여 줌) ============ */
