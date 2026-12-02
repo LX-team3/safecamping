@@ -5,9 +5,9 @@
 import * as THREE from 'three'
 
 // ---------- 설정 (모두 게임용 값이에요. 실제 굽는 시간이 아니에요) ----------
-const PLAY_SECONDS = 10   // 굽는 시간(초). 이 시간이 지나면 퀴즈로 넘어가요
+const PLAY_SECONDS = 6    // 굽는 시간(초). 이 시간이 지나면 퀴즈로 넘어가요 (2026-12-02에 10 → 8 → 6. MetaverseView.vue의 .mini-bar.short도 6초)
 const OUCH_SECONDS = 1.8  // 끝난 뒤 "앗 뜨거!" 글자를 보여 주는 시간(초)
-const ROAST_RATE = 0.2    // 불 쪽을 보는 면이 1초에 익는 정도 (양쪽을 5초씩 구우면 딱 1이 돼요)
+const ROAST_RATE = 1 / 3  // 불 쪽을 보는 면이 1초에 익는 정도 (양쪽을 3초씩 구우면 딱 1이 돼요)
 const GOOD = [0.7, 1.3]   // 이 사이면 "노릇노릇". 넘으면 탄 것, 모자라면 덜 익은 것
 const FLIP_SPEED = 12     // 뒤집는 빠르기 (1초에 도는 각도, 라디안)
 const EYE_DIST = 1.3      // 카메라와 마시멜로 사이 거리(m)
