@@ -160,7 +160,10 @@ const toggleMore = (key) => (more.value = { ...more.value, [key]: !more.value[ke
 // 지도 핀을 누르면 왼쪽에 차박지 상세(WebChabakDetailPanel: 판정 · 안전점수 · 가까운 시설)
 // 키: 후보지는 캠핑장 id 가 없어 'open-0' …, 야영장은 'camp-12' (검색 탭 캠핑장 id 와 겹치지 않게)
 const spots = ref([]) // 후보지 + 야영장 [{ id, kind, name, lat, lng, safetyScore, grade, tier, area, erDriveMin, imageUrl, campId }]
-const layerOn = ref(Object.fromEntries(LAYER_CHIPS.map((c) => [c.type, c.on]))) // 처음: 점은 켬, 구역은 끔
+// 웹은 처음에 불가 구역만 켠다 (사용자 요청 2026-12-02: 들어오자마자 어디가 안 되는지 보이게). 후보지 · 야영장은 칩으로 켠다
+// 앱(MobileChabakView)은 LAYER_CHIPS 의 on 그대로 (점 켬, 구역 끔)
+const WEB_FIRST_ON = { no: true }
+const layerOn = ref(Object.fromEntries(LAYER_CHIPS.map((c) => [c.type, !!WEB_FIRST_ON[c.type]])))
 const safety = ref('all')
 const zoneData = ref({}) // { no: geometry, caution: geometry }
 const zoneLoading = ref(false)
@@ -184,6 +187,10 @@ async function loadSpots() {
 }
 async function toggleLayer(type) {
   layerOn.value = { ...layerOn.value, [type]: !layerOn.value[type] }
+  await loadZone(type)
+}
+// 켜진 구역(불가 · 주의)의 면을 처음 한 번 받는다 (이미 받았으면 그대로)
+async function loadZone(type) {
   const chip = LAYER_CHIPS.find((c) => c.type === type)
   if (!chip?.zone || !layerOn.value[type] || zoneData.value[type]) return
   zoneLoading.value = true
@@ -196,7 +203,12 @@ async function toggleLayer(type) {
     zoneLoading.value = false
   }
 }
-watch(view, (v) => { if (v === 'car') { selectedId.value = null; loadSpots() } }, { immediate: true })
+watch(view, (v) => {
+  if (v !== 'car') return
+  selectedId.value = null
+  loadSpots()
+  Object.keys(layerOn.value).forEach(loadZone) // 처음 켜 둔 불가 구역 면을 받아 지도에 칠한다
+}, { immediate: true })
 // 목록 · 지도 핀: 켠 종류 + 안전점수 기준 (점수가 없는 곳은 '전체'에서만), 안전점수 높은 순
 const carCamps = computed(() => {
   const min = SAFETY_FILTERS.find((f) => f.key === safety.value)?.min

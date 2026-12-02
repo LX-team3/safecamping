@@ -1,5 +1,10 @@
 # 진행 상황
 
+## 2026-12-02 웹 차박: 처음 열면 불가 구역만 (브랜치 `bgh-tour-photo`)
+- 사용자 요청: 웹 탐색 → 차박을 열면 레이어 중 불가 구역(면)만 켜짐. 차박 후보지 · 등록 야영장 · 주의 구역은 꺼진 채 시작 → 칩 또는 빈 카드의 "필터 넓히기"로 켬
+- `WebExploreView`: 처음 켤 레이어 `WEB_FIRST_ON = { no: true }`, 차박 화면에 들어오면 켜진 구역 면을 받아 칠함(`loadZone`). 앱은 `LAYER_CHIPS` 의 on 그대로 (점 켬 · 구역 끔)
+- 확인: `npm run build` 통과. 화면은 확인 못 함
+
 ## 2026-12-01 차박 판정: 가까운 안전 시설에 카카오 길찾기 (브랜치 `bgh-tour-photo`, DB 변경 없음)
 - 전에는 직선거리로 어림한 시간뿐 → 캠핑장 상세처럼 카카오 차 시간 · 도로 경로 (사용자 결정: 캠핑장과 같게 자동으로, 시연용이라 호출 수 감수)
 - 서버 `chabak/ChabakRouteService` + `GET /api/chabak/routes?lat=&lng=` (응답은 캠핑장 경로와 같은 모양). 종류별 직선 가장 가까운 1곳, 동시 호출, 실패하면 직선, 같은 지점 24시간 저장. `route/RouteService` 의 `CACHE_FOR` · `toPath` 를 public 으로 같이 씀
