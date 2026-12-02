@@ -12,7 +12,7 @@
 - 패키지 안에 파일을 **바로** 넣는다. 안에 controller/·service/ 같은 하위 폴더를 만들지 않는다
 - 파일 이름으로 역할을 구분한다: `XxxController`, `XxxService`, `XxxMapper`, `XxxRequest`/`XxxResponse`(요청·응답), 그 밖은 모델
 - 여러 기능이 같이 쓰는 설정·응답·예외는 `common`
-- data : DB 연결 전 임시 더미 (`RegionDummyData`). DB 를 연결하면 mapper 로 바꾸고 지운다 (설문은 더미 없이 `survey/SurveyQuestions` + DB)
+- data : DB 연결 전 임시 더미 (`RegionDummyData`). DB 를 연결하면 mapper 로 바꾸고 지운다
 ```
 common/   ApiResponse, InvalidRequestException, GlobalExceptionHandler, SecurityConfig
 member/   # ①-3 로그인 · ①-4 회원가입 (member 테이블). 내 정보 수정·탈퇴도 여기에
@@ -22,7 +22,7 @@ member/   # ①-3 로그인 · ①-4 회원가입 (member 테이블). 내 정보
           MemberDetailsService, KeepLoginRememberMeServices,
           EmergencyContact*(내 정보 · 비상연락처 최대 5명, emergency_contact 테이블),
           Activity*(내 정보 · 여행 취향 최대 3개, member_activity 테이블. 선택지는 ActivityOption)
-survey/   # ② 1분 진단 (3단계 5문항, survey_answer 테이블). 질문은 SurveyQuestions 한곳
+survey/   # ② 1분 진단 결과 저장 (8문항 답 + 결과 유형, survey_answer 테이블 jsonb 두 칸). 질문 · 유형 계산은 화면 utils/webSurvey.js, 서버는 검사 · 저장만 (보기 값 목록은 SurveyService)
 region/   # ③ 지역 찾기
 map/      # ④ 캠핑지도
 saved/    # 저장(목록 탭)·하트(관심 캠핑장 기본 목록)·관심 캠핑장 비교 (saved_list·saved_camp 테이블, 비교 값은 camp·camp_facility·원본 raw.camps)
@@ -61,8 +61,7 @@ score/    # 안전점수 일괄 계산 (화면 없음). 카카오 소요시간(�
 ## API 목록
 | 주소 | 하는 일 |
 |---|---|
-| `GET /api/survey/questions` | 1분 진단 5문항 (새 설계 Survey.dc.html, 3단계). `[{ key, title, type: single·multi·rank, max, exclusive, options: [{ code, label, sub }] }]`. 로그인 없이도 됨 |
-| `GET`·`PUT /api/member/survey` | 내 진단 답 `{ campType, transport, heating[], safetyItems[], facilities[] }` (진단 안 했으면 null). PUT 은 덮어씀, 규칙 틀리면 400. 로그인 필요 (안 한 사람의 답은 브라우저에만) |
+| `GET`·`PUT /api/member/survey` | 내 1분 진단 결과 (화면의 "결과 저장"). GET → `{ answers: { who[], kid, site, season, exp, car, q5, q6, q7 }, result: { type, nick, ax, who, siteName, weak[], rules[], keywords[] }, savedAt }` (저장 안 했으면 null). PUT 본문 `{ answers, result }` → 저장한 값, 덮어씀. 빠진 답 · 없는 보기 · '혼자'+다른 답 · 아이 나이 틀림 · 모르는 캐릭터 400. 로그인 필요 (안 한 사람의 답은 브라우저 탭에만). DB `schema_07.sql` 실행 후 동작. 예전 5문항 `/api/survey/questions` 는 2026-12-01 지움 |
 
 | `GET /api/regions/camp-count?sido=32` | 시·군·구별 캠핑장 수 (더미, `dummy: true`). `sido` 없으면 전국 |
 | `POST /api/trips/check` | 동행·날짜 검사 → 몇 박인지. 날짜는 `"2026-11-05"` 형식 |
@@ -107,6 +106,7 @@ score/    # 안전점수 일괄 계산 (화면 없음). 카카오 소요시간(�
 | `POST`·`DELETE /api/member/push-token` | 안드로이드 앱의 푸시 기기 토큰 등록 · 삭제 `{ token }` → `data: null`. 회원은 세션에서 안다(본문으로 받지 않음). 회원당 한 대(나중 폰으로 바뀜), 같은 폰에 다른 회원이 로그인하면 앞 회원의 연결은 지움. DELETE 는 등록된 토큰과 같을 때만 지움. 빈 토큰 400. 로그인 필요. 서버 메모리 보관 |
 | `GET /api/chabak/verdict?lat=&lng=` | 차박 판정 (DB 함수 `chabak.fn_verdict_json` 결과를 `ChabakVerdictResponse` 로 옮김). `{ pnu, jibun, jimok, owner, landUse, terrain, roadSide, verdict: 불가·주의·제한 없음·야영 가능, reasons[], zones[], nearBoundary, nearbyCamps: [{ name, distM }], alternatives: [{ jibun, owner, radiusM, distM, lat, lng }], parcel: GeoJSON }`. 위치 빠짐·범위 밖 400, 인제군 밖 404. 로그인 없이 됨. 공공데이터 기준 참고용 판정 |
 | `GET /api/chabak/layer?type=` | 차박 지도 위쪽 칩 레이어. `no` 불가 구역 · `caution` 주의 구역 (`chabak.regulation` 을 판정별로 **한 덩어리로 합침**(ST_Union, 20m 단순화), 주의 구역은 불가 구역과 겹친 부분을 뺌 → `geometry` GeoJSON 1개. 처음 한 번만 계산해 서버가 기억 — 규제 데이터를 바꾸면 서버 재시작) / `open` 차박 후보지 (`chabak.open_spot`, 넓은 순 1000곳까지, 자리마다 안전점수를 `/score` 와 같은 계산으로 붙임 — 처음 한 번만 계산해 기억) · `camp` 등록 야영장 (`camp`, `id` 로 상세, 점수는 `camp.safety_score`) → `[{ id, name, lat, lng, score, grade, area, imageUrl, erDriveMin, geometry }]` (화면 "주변 안전" 필터 · 차박지 목록용. 후보지 name 은 "475-3 잡종지", area 는 소유(군유지 등), erDriveMin 은 직선 어림 / 야영장 area 는 "인제군 북면", 사진·응급실 분은 camp 값). 그 밖의 type 400. PostGIS 함수는 `extensions.` 를 붙여 부른다 (공유 DB 설치 위치). 로그인 없이 됨 |
+| `GET /api/chabak/routes?lat=&lng=` | 차박 판정 카드 "가까운 안전 시설": 찍은 지점 → 종류별(er · fire · police · store · pharmacy) **직선으로 가장 가까운 한 곳**까지 카카오 자동차 경로 (`ChabakRouteService`, 길찾기는 `route/` 의 `DirectionsSource` 재사용). 응답 모양은 `/api/camps/{id}/routes` 와 같음 `{ source, routes: [{ facilityId, type, name, ok, dummy, distanceKm, durationMin, path }] }`. 실패한 시설은 `ok: false` + 직선 두 점 + 직선거리로 어림한 분(`ChabakService.driveMin`). 전부 성공하면 같은 지점(좌표 소수 4자리)은 24시간 메모리 저장. 화면이 판정을 열 때 자동으로 부름(캠핑장 상세와 같게, 시연용이라 호출 수 감수 — 2026-12-01). 위치 빠짐 · 범위 밖 400. 로그인 없이 됨 |
 | `GET /api/chabak/score?lat=&lng=` | 찍은 지점의 안전점수. **예전 캠핑장 점수 방식**(`merge_to_public.sql` 8단계 — 지금 `camp.safety_score` 는 카카오 차 시간 + `ScoreRules` 라 기준이 다름: 종류별 가장 가까운 `raw.facilities` 까지 직선거리 → `raw.score_weights` 만점·0점 거리로 부분점수 → 가중 평균 ×100). `{ score, grade: safe·caution·danger·unknown, erDriveMin(추정: 직선×1.4÷45km/h), items: [{ type, distM, weight, part }] }`. 카카오 호출 없음. 위치 빠짐·범위 밖 400 |
 | `GET /api/chabak/facilities?lat=&lng=` | 차박 지도 "지도에 보일 것" 레이어: 찍은 지점에서 종류별(er·fire·police·store·pharmacy) 가까운 3곳 `[{ id, type, name, lat, lng, distanceKm, dummy }]` 가까운 순. 거리는 위도·경도 어림. 위치 빠짐·범위 밖 400. 로그인 없이 됨 |
 | `GET /api/facilities?types=er,pharmacy&swLat=&swLng=&neLat=&neLng=` | 탐색 지도 "지도 설정"에서 켠 종류의 시설 중 지도 화면 안에 있는 것 `[{ id, type, name, lat, lng, dummy }]`. 화면 가운데에서 가까운 순 최대 300곳. 종류는 `NearbyLayer` 중 ready 인 것만 (그 밖은 무시, 비면 빈 목록). 범위 빠짐·남서>북동 400. 로그인 없이 됨 |

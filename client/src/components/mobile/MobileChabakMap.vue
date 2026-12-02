@@ -17,6 +17,9 @@ const props = defineProps({
   // 판정 표시로 켠 레이어들 [{ type, verdict, items: [{ name, lat, lng, geometry }] }] (여러 개 가능)
   // 구역(불가·주의)은 geometry 면, 후보지·야영장은 lat·lng 점
   layers: { type: Array, default: () => [] },
+  // 찍은 지점 → 가까운 안전 시설 경로 [{ key, type, name, lat, lng, color, label, path? }] (GET /api/chabak/routes, 화면이 만든다)
+  // path 가 있으면 카카오 도로를 따라, 없으면 찍은 지점 → 시설 직선. label 은 "17분" 같은 시간 글씨
+  routes: { type: Array, default: () => [] },
 })
 // pick: 지도를 누름 (lat, lng, 점을 눌렀으면 그 item) / bounds: 지도를 움직이고 멈춤 → 보이는 범위 { swLat, swLng, neLat, neLng } (켠 시설을 이 범위로 받음)
 // ready: 지도를 쓸 수 있게 됨 (카카오 지도 또는 임시 화면) — 화면이 "내 캠핑에서 온 자리"를 열 때 기다린다
@@ -287,10 +290,31 @@ function draw() {
   if (props.picked) {
     const position = new kakao.maps.LatLng(props.picked.lat, props.picked.lng)
     drawn.push(new kakao.maps.CustomOverlay({ map, position, content: pinEl(), yAnchor: 1, zIndex: Z.pin }))
+    drawRoutes()
   }
 }
+// 찍은 지점 → 시설 경로 선 + 끝에 시설 아이콘 · 시간 (웹 지도 WebCampMap 의 drawRoutes 와 같은 모양)
+function drawRoutes() {
+  const from = new kakao.maps.LatLng(props.picked.lat, props.picked.lng)
+  props.routes.forEach((r) => {
+    const end = new kakao.maps.LatLng(r.lat, r.lng)
+    const line = r.path?.length >= 2 ? r.path.map(([lat, lng]) => new kakao.maps.LatLng(lat, lng)) : [from, end]
+    // 반투명: 선 5개가 지도를 덮어 너무 선명해서 (웹 차박과 같은 0.55)
+    drawn.push(new kakao.maps.Polyline({ map, path: line, strokeWeight: 4, strokeColor: r.color, strokeOpacity: 0.55 }))
+    const wrap = document.createElement('span')
+    wrap.className = 'chabak-route-end'
+    const badge = facilityBadgeEl({ type: r.type, plain: true })
+    badge.title = r.name
+    const label = document.createElement('span')
+    label.className = 'lbl'
+    label.style.color = r.color
+    label.textContent = r.label // 서버 값 → textContent 로 넣는다
+    wrap.append(badge, label)
+    drawn.push(new kakao.maps.CustomOverlay({ map, position: end, content: wrap, zIndex: Z.facility, yAnchor: 0.5 }))
+  })
+}
 
-watch(() => [props.picked, props.parcel, props.verdict, props.facilities], draw)
+watch(() => [props.picked, props.parcel, props.verdict, props.facilities, props.routes], draw)
 
 // 판정 결과(필지)가 오면, 지도가 멀리 축소돼 있을 때만 그 필지가 보이게 확대한다
 // (차박 후보지 점처럼 축소된 지도에서 누르면 칠한 필지가 점·핀에 가려 안 보여서)
@@ -385,6 +409,22 @@ defineExpose({ moveTo, showMe })
 
 <!-- 핀은 카카오 지도 안에 직접 붙이는 요소라 scoped 가 적용되지 않는다 → 전역 style -->
 <style>
+/* 경로 끝: 시설 아이콘 + 시간 글씨 (색은 시설 종류 색, 스크립트가 넣음) */
+.chabak-route-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+}
+.chabak-route-end .lbl {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--color-card);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
 .chabak-pin {
   display: block;
   width: 18px;

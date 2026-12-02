@@ -12,11 +12,11 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useMyCampingStore } from '@/stores/myCamping'
+import { useSurveyStore } from '@/stores/survey'
 import { askConfirm } from '@/utils/confirm'
 import { api } from '@/utils/api'
 import { fromIso, labelWithDay, nightsBetween, todayIso } from '@/utils/date'
 import { briefSurveyOf, buildBriefLines, readCheckedIds } from '@/utils/campBrief'
-import { loadSavedResult } from '@/utils/webSurvey'
 import MobileBottomNav from '@/components/mobile/MobileBottomNav.vue'
 import MobileReviewSheet from '@/components/mobile/MobileReviewSheet.vue'
 import { METAVERSE_PATH } from '@/utils/webLinks'
@@ -26,6 +26,8 @@ const DISASTER_PATH = '/app/disaster'
 
 const route = useRoute()
 const auth = useAuthStore()
+// 브리핑의 진단 줄 · AI 요청에 쓰는 진단 (서버에 저장한 결과가 먼저, 없으면 지금 답 — stores/survey.js 의 briefSource)
+const survey = useSurveyStore()
 const myCamping = useMyCampingStore()
 
 const error = ref('')
@@ -75,11 +77,18 @@ const familyCards = computed(() => {
       }
     })
 })
-onMounted(load)
+onMounted(() => {
+  load()
+  survey.load(auth.isLoggedIn) // 서버에 저장한 진단 결과 (브리핑에 씀). 못 받아도 브리핑은 기본 줄로 나온다
+})
 
 // ---- 캠핑 전날 브리핑 (초인종) ----
 const briefOpen = ref({}) // 일정 id → 펼쳤는지
 const briefFailed = ref({}) // 일정 id → 출발 준비 응답을 못 받았는지
+const briefMore = ref({}) // 일정 id → 대비 줄 "더보기"를 펼쳤는지
+function toggleBriefMore(id) {
+  briefMore.value = { ...briefMore.value, [id]: !briefMore.value[id] }
+}
 // 일정 id → AI 대비 행동 { loading, result } (서버 응답 BriefResult). 화면을 연 동안 한 번만 부른다
 // 왜 한 번만: 부를 때마다 서버가 Claude 를 불러 비용이 든다. 펼쳤다 접었다 해도 다시 부르지 않는다
 const aiBriefs = ref({})
@@ -90,7 +99,7 @@ async function loadAiBrief(p) {
   try {
     result = await api(`/api/member/camp-plans/${p.id}/brief`, {
       method: 'post',
-      body: { survey: briefSurveyOf(loadSavedResult(auth.member?.id)) },
+      body: { survey: briefSurveyOf(survey.briefSource) },
     })
   } catch {
     // 못 받아도 알리지 않는다: 아래 기본 3줄이 그대로 브리핑이 된다
@@ -230,9 +239,9 @@ function briefOf(p, badge, briefable) {
   return {
     briefable,
     briefTitle: isEve(p) ? '내일 캠핑 브리핑' : `캠핑 브리핑 (${badge})`,
-    // 브리핑 줄 (출발 준비 응답이 와야 만들 수 있다). 진단 · 체크 상태는 이 브라우저에 저장된 값, AI 대비 행동은 서버
+    // 브리핑 줄 (출발 준비 응답이 와야 만들 수 있다). 진단은 서버에 저장한 결과, 체크 상태는 이 브라우저, AI 대비 행동은 서버
     brief: briefable && checklist
-      ? buildBriefLines(p, checklist, loadSavedResult(auth.member?.id), readCheckedIds(auth.member?.id, p.id), ai?.result)
+      ? buildBriefLines(p, checklist, survey.briefSource, readCheckedIds(auth.member?.id, p.id), ai?.result)
       : null,
     aiLoading: !!ai?.loading,
     aiUsed: !!ai?.result?.ai,
@@ -240,9 +249,13 @@ function briefOf(p, badge, briefable) {
 }
 
 // 카드에 보일 글: 날짜 범위 · 몇 박, 그리고 D-day
+// 순서: 다가오는 · 캠핑 중인 일정이 위(받은 순서 그대로), 지난 캠핑은 무조건 아래(최근에 끝난 것부터)
+//   새 일정을 추가해도 지난 캠핑이 위에 끼지 않게
 const cards = computed(() => {
   const today = todayIso()
-  return myCamping.plans.map((p) => {
+  const now = myCamping.plans.filter((p) => p.checkOut >= today)
+  const past = myCamping.plans.filter((p) => p.checkOut < today).sort((a, b) => b.checkOut.localeCompare(a.checkOut))
+  return [...now, ...past].map((p) => {
     let badge
     if (p.checkOut < today) badge = '지난 캠핑'
     else if (p.checkIn <= today) badge = '캠핑 중'
@@ -280,6 +293,21 @@ async function remove(p) {
       </div>
 
       <template v-else>
+        <!-- 모임방: 맨 위에 둔다. 맨 아래에 두면 캠핑을 추가할수록 밀려 내려가 찾기 어려워서 (웹 내 캠핑과 같은 자리) -->
+        <RouterLink to="/app/my-camping/family" class="family-btn">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="9" cy="8" r="3" />
+            <circle cx="17" cy="9" r="2.5" />
+            <path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15 14.5c.6-.3 1.3-.5 2-.5 2.8 0 4.5 2.2 4.5 5" />
+          </svg>
+          <span class="text">
+            <b>모임방</b>
+            <small>일행과 일정 · 모일 곳 공유</small>
+          </span>
+          <span aria-hidden="true">›</span>
+        </RouterLink>
+
         <!-- 등록한 캠핑 카드. 날씨·위험 알림은 데이터 연결 후 -->
         <p v-if="error" class="placeholder">
           {{ error }} <button type="button" class="retry" @click="load">다시 시도</button>
@@ -302,6 +330,11 @@ async function remove(p) {
                     <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
                   </svg>
                 </button>
+                <!-- 예약 사이트에서 예약한 뒤 날짜·인원을 확인해 저장하는 화면 (캠핑장 일정만, 차박 자리는 없음)
+                     아래 버튼들 사이에 글자 링크로 있으면 따로 놀아서, 웹 내 캠핑 카드처럼 삭제 옆에 둔다 -->
+                <RouterLink v-if="!p.past && p.campId != null" :to="`/app/booking-check?camp=${p.campId}&plan=${p.id}`" class="check-link">
+                  예약 정보 확인 ›
+                </RouterLink>
                 <button type="button" class="del" :aria-label="`${p.campName} 일정 지우기`" @click="remove(p)">삭제</button>
               </span>
             </div>
@@ -325,14 +358,23 @@ async function remove(p) {
                   <ul v-if="p.brief" class="brief-lines">
                     <li v-for="l in p.brief" :key="l.key">
                       <b :class="{ warn: l.warn }">{{ l.label }}</b>
-                      <span>{{ l.text }}<small v-if="l.source" class="brief-src">근거 · {{ l.source }}</small></span>
+                      <span>{{ l.text }}
+                        <!-- 대비가 여러 줄이면 나머지는 더보기로 (브리핑을 3줄로 짧게 두려고) -->
+                        <template v-if="l.more?.length">
+                          <span :id="`brief-more-${p.id}`" class="brief-more" :class="{ open: briefMore[p.id] }" :inert="!briefMore[p.id]">
+                            <span class="brief-more-inner"><span v-for="(t, i) in l.more" :key="i">{{ t }}</span></span>
+                          </span>
+                          <button type="button" class="more-btn" :aria-expanded="!!briefMore[p.id]" :aria-controls="`brief-more-${p.id}`"
+                            @click="toggleBriefMore(p.id)">{{ briefMore[p.id] ? '접기' : '더보기' }}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
+                        </template>
+                      </span>
                     </li>
                   </ul>
                   <p v-else-if="briefFailed[p.id]" class="brief-msg">브리핑을 불러오지 못했어요. 출발 준비에서 확인해 주세요.</p>
                   <p v-else class="brief-msg">브리핑을 불러오는 중이에요…</p>
-                  <!-- AI 대비 행동: 만드는 중 / 썼을 때 무엇으로 만들었는지 알린다 (믿을지 판단할 수 있게) -->
+                  <!-- AI 대비 행동: 만드는 중 / 썼을 때 AI 가 골랐다는 것을 알린다 (믿을지 판단할 수 있게) -->
                   <p v-if="p.brief && p.aiLoading" class="brief-note">안전자료에서 대비 행동을 찾는 중이에요…</p>
-                  <p v-else-if="p.brief && p.aiUsed" class="brief-note">대비 행동은 공공기관 안전자료를 바탕으로 AI가 골랐어요</p>
+                  <p v-else-if="p.brief && p.aiUsed" class="brief-note">공공기관 안전자료를 바탕으로 AI가 안내합니다.</p>
                 </div>
               </div>
             </div>
@@ -345,10 +387,6 @@ async function remove(p) {
                 <small v-if="p.prep.text">{{ p.prep.text }}</small>
               </span>
               <span class="arrow" aria-hidden="true">›</span>
-            </RouterLink>
-            <!-- 예약 사이트에서 예약한 뒤 날짜·인원을 확인해 저장하는 화면 (캠핑장 일정만, 차박 자리는 없음) -->
-            <RouterLink v-if="!p.past && p.campId != null" :to="`/app/booking-check?camp=${p.campId}&plan=${p.id}`" class="check-link">
-              예약 정보 확인 ›
             </RouterLink>
             <!-- 웹 내 예약 카드와 같은 바로가기: 메타버스 안전 탐험 · 3D 재난 대피 지도 (지난 캠핑에는 없음) -->
             <div v-if="!p.past" class="tools">
@@ -440,13 +478,21 @@ async function remove(p) {
                     <ul v-if="p.brief" class="brief-lines">
                       <li v-for="l in p.brief" :key="l.key">
                         <b :class="{ warn: l.warn }">{{ l.label }}</b>
-                        <span>{{ l.text }}<small v-if="l.source" class="brief-src">근거 · {{ l.source }}</small></span>
+                        <span>{{ l.text }}
+                          <template v-if="l.more?.length">
+                            <span :id="`brief-more-${p.id}`" class="brief-more" :class="{ open: briefMore[p.id] }" :inert="!briefMore[p.id]">
+                              <span class="brief-more-inner"><span v-for="(t, i) in l.more" :key="i">{{ t }}</span></span>
+                            </span>
+                            <button type="button" class="more-btn" :aria-expanded="!!briefMore[p.id]" :aria-controls="`brief-more-${p.id}`"
+                              @click="toggleBriefMore(p.id)">{{ briefMore[p.id] ? '접기' : '더보기' }}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
+                          </template>
+                        </span>
                       </li>
                     </ul>
                     <p v-else-if="briefFailed[p.id]" class="brief-msg">브리핑을 불러오지 못했어요. 출발 준비에서 확인해 주세요.</p>
                     <p v-else class="brief-msg">브리핑을 불러오는 중이에요…</p>
                     <p v-if="p.brief && p.aiLoading" class="brief-note">안전자료에서 대비 행동을 찾는 중이에요…</p>
-                    <p v-else-if="p.brief && p.aiUsed" class="brief-note">대비 행동은 공공기관 안전자료를 바탕으로 AI가 골랐어요</p>
+                    <p v-else-if="p.brief && p.aiUsed" class="brief-note">공공기관 안전자료를 바탕으로 AI가 안내합니다.</p>
                   </div>
                 </div>
               </div>
@@ -464,20 +510,6 @@ async function remove(p) {
             </li>
           </ul>
         </section>
-
-        <RouterLink to="/app/my-camping/family" class="family-btn">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="9" cy="8" r="3" />
-            <circle cx="17" cy="9" r="2.5" />
-            <path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15 14.5c.6-.3 1.3-.5 2-.5 2.8 0 4.5 2.2 4.5 5" />
-          </svg>
-          <span class="text">
-            <b>모임방</b>
-            <small>일행과 일정 · 모일 곳 공유</small>
-          </span>
-          <span aria-hidden="true">›</span>
-        </RouterLink>
       </template>
     </div>
     <MobileBottomNav active="mycamp" />
@@ -579,13 +611,14 @@ h1 {
 .plan.past .plan-range {
   color: var(--color-text-sub);
 }
+/* 카드 맨 위 삭제 옆: 예약 정보 확인 (삭제보다 진하게 → 누를 수 있는 링크로 보이게) */
 .check-link {
-  align-self: flex-start;
-  margin-top: 8px;
+  padding: 4px 0 4px 8px;
   font-size: 13px;
   font-weight: 700;
   color: var(--color-text);
-  text-decoration: underline;
+  text-decoration: none;
+  white-space: nowrap;
 }
 .family-plans {
   display: flex;
@@ -844,11 +877,55 @@ h1 {
   font-size: 13px;
   color: var(--color-text-sub);
 }
-/* AI 대비 행동의 근거: 행동 글 아래 작은 회색 글 */
-.brief-src {
-  display: block;
-  font-size: 11px;
-  color: var(--color-text-sub);
+/* 대비 더보기: 브리핑 펼치기와 같은 grid 행 0fr ↔ 1fr 방식으로 나머지 대비 줄을 스르륵 연다 */
+.brief-more {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 0.3s ease, opacity 0.3s ease;
+}
+.brief-more.open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.brief-more-inner {
+  overflow: hidden;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.brief-more-inner > span:first-child {
+  padding-top: 6px;
+}
+/* 더보기 · 접기: 누를 수 있게 보이도록 주의 색 테두리 알약 (브리핑 상자 테두리와 같은 색) */
+.more-btn {
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  padding: 2px 9px;
+  border: 1px solid var(--color-caution);
+  border-radius: 12px;
+  background: var(--color-card);
+  color: var(--color-caution);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.more-btn svg {
+  transition: transform 0.25s ease;
+}
+.more-btn[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .brief-more,
+  .more-btn svg {
+    transition: none;
+  }
 }
 /* AI 안내 한 줄: 줄 목록 아래, 구분선 위에 작게 */
 .brief-note {

@@ -267,6 +267,21 @@ const hasRisk = (c) => c.risk && !c.risk.startsWith('발효 중인') && !c.risk.
 
         <!-- 다가오는 캠핑 -->
         <template v-else-if="tab === 'up'">
+          <!-- 가족 모임방. 내 일정이 없어도 늘 보인다 → 초대받은 사람도 여기서 들어간다
+               맨 위에 둔다: 맨 아래에 두면 캠핑을 추가할수록 밀려 내려가 찾기 어려워서 -->
+          <RouterLink to="/web/family" class="family-btn">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="9" cy="8" r="3" />
+              <circle cx="17" cy="9" r="2.5" />
+              <path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15 14.5c.6-.3 1.3-.5 2-.5 2.8 0 4.5 2.2 4.5 5" />
+            </svg>
+            <span class="ftext">
+              <b>모임방</b>
+              <small>함께 가는 사람을 초대하면 서로의 캠핑 일정과 안전 점검을 함께 볼 수 있어요</small>
+            </span>
+            <span class="farrow" aria-hidden="true">›</span>
+          </RouterLink>
+
           <div class="sec">
             <h2>다가오는 캠핑</h2>
             <RouterLink to="/web/explore" class="find">
@@ -324,7 +339,7 @@ const hasRisk = (c) => c.risk && !c.risk.startsWith('발효 중인') && !c.risk.
                   <span><span class="k">가까운 소방서</span><b>{{ b.fire != null ? `약 ${b.fire}분` : '정보 없음' }}</b></span>
                 </div>
                 <RouterLink :to="`/web/checklist/${b.id}`" class="listlink">
-                  <span class="lt">안전 점검 체크리스트</span><span class="ls">특보 · 날씨 · 준비물 확인하기 ›</span>
+                  <span class="lt">출발 준비</span><span class="ls">특보 · 날씨 · 준비물 확인하기 ›</span>
                 </RouterLink>
                 <div class="tools">
                   <RouterLink :to="b.campId ? `/web/nearby?camp=${b.campId}` : '/web/nearby'" class="main-tool"><span aria-hidden="true">📍</span>주변 안전시설 · 길찾기</RouterLink>
@@ -367,7 +382,7 @@ const hasRisk = (c) => c.risk && !c.risk.startsWith('발효 중인') && !c.risk.
               <div class="check">
                 <div class="cbody fam">
                   <RouterLink :to="`/web/checklist/${b.id}`" class="listlink">
-                    <span class="lt">안전 점검 체크리스트</span><span class="ls">특보 · 날씨 · 준비물 같이 보기 ›</span>
+                    <span class="lt">출발 준비</span><span class="ls">특보 · 날씨 · 준비물 같이 보기 ›</span>
                   </RouterLink>
                   <div class="tools">
                     <RouterLink :to="b.campId ? `/web/nearby?camp=${b.campId}` : '/web/nearby'" class="main-tool"><span aria-hidden="true">📍</span>주변 안전시설 · 길찾기</RouterLink>
@@ -378,20 +393,6 @@ const hasRisk = (c) => c.risk && !c.risk.startsWith('발효 중인') && !c.risk.
               </div>
             </article>
           </template>
-
-          <!-- 가족 모임방 (앱 내 캠핑 맨 아래와 같은 버튼). 내 일정이 없어도 늘 보인다 → 초대받은 사람도 여기서 들어간다 -->
-          <RouterLink to="/web/family" class="family-btn">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="9" cy="8" r="3" />
-              <circle cx="17" cy="9" r="2.5" />
-              <path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15 14.5c.6-.3 1.3-.5 2-.5 2.8 0 4.5 2.2 4.5 5" />
-            </svg>
-            <span class="ftext">
-              <b>모임방</b>
-              <small>함께 가는 사람을 초대하면 서로의 캠핑 일정과 안전 점검을 함께 볼 수 있어요</small>
-            </span>
-            <span class="farrow" aria-hidden="true">›</span>
-          </RouterLink>
         </template>
 
         <!-- 지난 캠핑 -->
@@ -563,7 +564,6 @@ const hasRisk = (c) => c.risk && !c.risk.startsWith('발효 중인') && !c.risk.
   text-decoration: underline;
 }
 .family-btn {
-  margin-top: 8px;
   padding: 18px 22px;
   border: 1px solid var(--web-border-card);
   border-radius: 18px;

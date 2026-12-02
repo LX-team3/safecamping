@@ -1,12 +1,12 @@
 <script setup>
 // 웹 내 정보: 내 계정 · 내 캠핑 유형(1분 진단 저장 결과) · 바로가기 메뉴 · 로그아웃
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import WebSubPage from '@/components/web/WebSubPage.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useMyCampingStore } from '@/stores/myCamping'
 import { useSurveyStore } from '@/stores/survey'
-import { loadSavedResult } from '@/utils/webSurvey'
+import { characterOf } from '@/utils/webSurvey'
 import { DISASTER_PATH, METAVERSE_PATH } from '@/utils/webLinks'
 
 const auth = useAuthStore()
@@ -14,7 +14,11 @@ const survey = useSurveyStore()
 const myCamping = useMyCampingStore()
 const router = useRouter()
 
-const saved = computed(() => (auth.member ? loadSavedResult(auth.member.id) : null))
+// 서버에 저장한 진단 결과 ("결과 저장" 버튼, GET /api/member/survey). 다른 기기에서 저장한 것도 보인다
+onMounted(() => survey.load(auth.isLoggedIn))
+const saved = computed(() => survey.saved?.result ?? null)
+const char = computed(() => (saved.value ? characterOf(saved.value.type) : null))
+const imgFailed = ref(false) // 캐릭터 그림을 못 불러오면 이모지 글자로
 
 // to 가 없으면 아직 웹 화면이 없는 항목
 const GROUPS = [
@@ -67,11 +71,31 @@ async function logout() {
       </section>
 
       <section class="card type">
+        <!-- 저장한 결과: 캐릭터 + 유형 이름 → "내 유형 보기"(저장한 결과 화면, 거기서 다시 진단) -->
         <template v-if="saved">
-          <span class="k">내 캠핑 유형</span>
-          <b class="nick">{{ saved.who }} · {{ saved.siteName }}</b>
-          <span class="weak">보완할 것: {{ saved.weak.join(' · ') }}</span>
-          <RouterLink to="/web/survey" class="redo">다시 진단하기</RouterLink>
+          <div class="tyrow">
+            <span class="tyface" aria-hidden="true">
+              <img v-if="char && !imgFailed" :src="char.img" alt="" width="72" height="72" @error="imgFailed = true" />
+              <span v-else>{{ char?.emoji }}</span>
+            </span>
+            <span class="tytext">
+              <span class="k">내 캠핑 유형</span>
+              <b class="nick">{{ saved.nick }}</b>
+              <span class="weak">{{ saved.who }} · {{ saved.siteName }}</span>
+              <span class="weak">조심할 것: {{ saved.weak.join(' · ') }}</span>
+            </span>
+          </div>
+          <div class="tybtns">
+            <RouterLink to="/web/survey?view=result" class="redo">내 유형 보기</RouterLink>
+            <RouterLink to="/web/survey" class="redo ghost">다시 진단하기</RouterLink>
+          </div>
+        </template>
+        <!-- 진단은 했지만 저장 전: 결과 화면에서 "결과 저장"을 누르면 여기 남는다 -->
+        <template v-else-if="survey.done">
+          <span class="k">저장 전</span>
+          <b class="title">진단 결과를 아직<br />저장하지 않았어요</b>
+          <span class="weak">결과 화면에서 '결과 저장'을 누르면 다른 기기에서도 볼 수 있어요</span>
+          <RouterLink to="/web/survey?view=result" class="redo">결과 보고 저장하기</RouterLink>
         </template>
         <!-- 진단 전: 앱 내 정보(MobileMyInfoView) 카드와 같은 내용 · 모양 (진한 초록 카드 + 번호 목록 + 흰 버튼) -->
         <template v-else>
@@ -232,6 +256,41 @@ async function logout() {
   font-weight: 800;
   display: inline-flex;
   align-items: center;
+}
+/* 저장한 유형: 캐릭터 그림 + 글 */
+.tyrow {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.tyface {
+  flex: 0 0 auto;
+  width: 72px;
+  height: 72px;
+  font-size: 52px;
+  line-height: 72px;
+  text-align: center;
+}
+.tyface img {
+  width: 72px;
+  height: 72px;
+  display: block;
+}
+.tytext {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.tybtns {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+/* 보조 버튼: 진한 초록 위 흰 테두리 */
+.redo.ghost {
+  background: none;
+  border: 1.5px solid var(--web-white);
+  color: var(--web-white);
 }
 .group {
   padding: 22px 28px 8px;

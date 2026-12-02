@@ -2,12 +2,23 @@ package com.campin.survey;
 
 import java.util.List;
 
-// 1분 진단 답 (요청·응답 공통). 값은 SurveyQuestions 의 code. 규칙 검사는 SurveyService 에서
+// 1분 진단 8문항 답 (화면 client/src/utils/webSurvey.js 의 질문 그대로). 값 검사는 SurveyService
+//   who    : 누구와 (여러 개) solo · group · child · senior   ('혼자'는 다른 것과 같이 못 고름)
+//   kid    : 아이 나이 (아이를 골랐을 때만) baby · kid · teen
+//   site   : 어디서 자나 glamping · auto · carcamp
+//   season : 언제 spring · summer · fall · winter
+//   exp    : 경험 first · few · often
+//   car    : 위급할 때 차로 이동 yes · no
+//   q5 · q6 · q7 : 상황 퀴즈 (일산화탄소 · 화재 · 물·호우) a · b · c
 public record SurveyAnswers(
-        String campType,
-        String transport,
-        List<String> heating,
-        List<String> safetyItems,
-        List<String> facilities   // 고른 순서 = 중요한 순서 (1순위가 맨 앞)
+        List<String> who,
+        String kid,
+        String site,
+        String season,
+        String exp,
+        String car,
+        String q5,
+        String q6,
+        String q7
 ) {
 }
