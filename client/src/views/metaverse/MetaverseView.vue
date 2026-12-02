@@ -39,7 +39,7 @@
         <b>🍡 마시멜로를 구워요!</b>
         <span v-if="isTouch"><b>화면을 터치</b>해서 뒤집어요. 한쪽만 오래 구우면 타요</span>
         <span v-else><b>Space</b> 또는 <b>마우스 클릭</b>으로 뒤집어요. 한쪽만 오래 구우면 타요</span>
-        <div class="mini-bar"><i></i></div>
+        <div class="mini-bar short"><i></i></div>
       </template>
       <template v-else>
         <b>{{ miniText }}</b>
@@ -424,6 +424,7 @@ function choiceClass(i) {
 /* 남은 시간 막대: 10초 동안 줄어들어요 (minigame.js의 PLAY_SECONDS와 같은 시간) */
 .mini-bar { width: 260px; max-width: 80vw; height: 8px; background: #e2e6dc; border-radius: 999px; overflow: hidden; }
 .mini-bar i { display: block; height: 100%; background: #e8862e; transform-origin: left; animation: mini-shrink 10s linear forwards; }
+.mini-bar.short i { animation-duration: 6s; } /* 마시멜로 굽기는 6초 (minigame.js의 PLAY_SECONDS) */
 @keyframes mini-shrink { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 
 .alert {

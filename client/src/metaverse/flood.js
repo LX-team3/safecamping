@@ -11,8 +11,8 @@ import { disposeTree } from './shapes.js'
 import { emojiTexture } from './missions.js'
 
 // ---------- 설정 (게임용 값) ----------
-const RIVER_FILL_SECONDS = 8   // 강물이 둑 높이까지 차오르는 데 걸리는 시간(초)
-const CAMP_FLOOD_SECONDS = 45  // 그 뒤 캠핑장 전체가 잠기는 데 걸리는 시간(초)
+const RIVER_FILL_SECONDS = 3   // 강물이 둑 높이까지 차오르는 데 걸리는 시간(초). 2026-12-02에 8 → 6 → 5 → 4 → 3으로 줄임 (처음 값 8)
+const CAMP_FLOOD_SECONDS = 19  // 그 뒤 캠핑장 전체가 잠기는 데 걸리는 시간(초). 2026-12-02에 45 → 36 → 30 → 25 → 22 → 19로 줄임 (처음 값 45)
 const CELL = 1.5               // 물을 그리는 칸 크기(m). 작을수록 물 가장자리가 매끄럽지만 느려져요
 const WATER_START = 0.12       // 물이 처음 땅 위로 올라온 높이(m)
 const WATER_END = 0.55         // 다 잠겼을 때 물 높이(m). 거북이 다리가 잠기는 정도
